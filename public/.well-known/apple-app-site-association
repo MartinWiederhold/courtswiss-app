@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "A6P8UG6P5N.ch.onewell.lineup",
+        "paths": [
+          "/reset-password",
+          "/reset-password/*",
+          "/join",
+          "/join/*"
+        ]
+      }
+    ]
+  }
+}

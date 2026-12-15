@@ -572,6 +572,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get chipPlayer => 'Spieler';
 
   @override
+  String get chipJoined => 'Beigetreten';
+
+  @override
   String get changeAvatarTooltip => 'Profilbild ändern';
 
   @override
@@ -1440,4 +1443,96 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get undo => 'Rückgängig';
+
+  @override
+  String get selfRegTitle => 'Team beitreten';
+
+  @override
+  String get selfRegSubtitle =>
+      'Trage deine Daten ein, damit dein Team dich erkennt.';
+
+  @override
+  String get selfRegButton => 'Team beitreten';
+
+  @override
+  String selfRegWelcome(String name) {
+    return 'Willkommen im Team, $name!';
+  }
+
+  @override
+  String get selfRegError => 'Registrierung fehlgeschlagen.';
+
+  @override
+  String get editPlayer => 'Spieler bearbeiten';
+
+  @override
+  String get playerUpdated => 'Spieler aktualisiert';
+
+  @override
+  String get playerUpdateError => 'Spieler konnte nicht aktualisiert werden.';
+
+  @override
+  String get removePlayerConfirmTitle => 'Spieler entfernen?';
+
+  @override
+  String removePlayerConfirmBody(String name) {
+    return 'Möchtest du $name wirklich aus dem Team entfernen?';
+  }
+
+  @override
+  String get playerRemoved => 'Spieler entfernt';
+
+  @override
+  String get playerRemoveError => 'Spieler konnte nicht entfernt werden.';
+
+  @override
+  String get removePlayerButton => 'Spieler entfernen';
+
+  @override
+  String get editProfile => 'Profil bearbeiten';
+
+  @override
+  String get leaveTeam => 'Team verlassen';
+
+  @override
+  String get leaveTeamConfirmTitle => 'Team verlassen?';
+
+  @override
+  String get leaveTeamConfirmBody => 'Möchtest du das Team wirklich verlassen?';
+
+  @override
+  String get leftTeam => 'Team verlassen';
+
+  @override
+  String get leaveTeamError => 'Team konnte nicht verlassen werden.';
+
+  @override
+  String get biometricLogin => 'Mit Face ID / Biometrie anmelden';
+
+  @override
+  String get biometricLoading => 'Authentifizierung...';
+
+  @override
+  String get biometricReason =>
+      'Bitte authentifiziere dich, um dich anzumelden.';
+
+  @override
+  String get biometricSetupTitle => 'Face ID aktivieren?';
+
+  @override
+  String get biometricSetupBody =>
+      'Möchtest du dich beim nächsten Mal mit Face ID / Biometrie anmelden?';
+
+  @override
+  String get biometricSetupEnable => 'Aktivieren';
+
+  @override
+  String get biometricSetupLater => 'Später';
+
+  @override
+  String get iConfirmedEmail => 'Ich habe bestätigt';
+
+  @override
+  String get emailNotYetConfirmed =>
+      'E-Mail wurde noch nicht bestätigt. Bitte prüfe dein Postfach.';
 }

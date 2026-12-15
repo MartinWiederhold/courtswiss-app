@@ -1,0 +1,70 @@
+# Netlify configuration for courtswiss.netlify.app
+#
+# /           → Courtswiss React Landing Page (SPA)
+# /app        → Lineup App download page (iOS + Android APK)
+# /join?token → Team-Einladung (join.html)
+# /lineup.apk → APK direct download
+
+[build]
+  publish = "public"
+
+# ── /join → serve join.html (team invite page) ──
+[[redirects]]
+  from = "/join"
+  to = "/join.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/join/"
+  to = "/join.html"
+  status = 200
+  force = true
+
+# ── /reset-password → passive LineUp fallback page (when the app is NOT
+#    installed; with the app installed the verified Universal/App Link opens
+#    the app directly and this page is never shown). The page NEVER consumes
+#    the recovery token — only the app's verifyOTP call does. ──
+[[redirects]]
+  from = "/reset-password"
+  to = "/reset-password.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/reset-password/"
+  to = "/reset-password.html"
+  status = 200
+  force = true
+
+# ── SPA fallback for React Router (MUST be last) ──
+# Note: Netlify serves existing static files BEFORE this fallback,
+# so /app/, /app/view/, /lineup.apk, /.well-known/* etc. work automatically.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# ── Headers ──
+
+[[headers]]
+  for = "/join*"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+
+[[headers]]
+  for = "/*.apk"
+  [headers.values]
+    Content-Type = "application/vnd.android.package-archive"
+    Content-Disposition = "attachment"
+
+[[headers]]
+  for = "/.well-known/apple-app-site-association"
+  [headers.values]
+    Content-Type = "application/json"
+
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"

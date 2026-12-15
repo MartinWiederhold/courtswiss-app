@@ -38,9 +38,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _loading = true);
     try {
-      await Supabase.instance.client.auth.resetPasswordForEmail(
-        email,
-        redirectTo: 'io.courtswiss://reset-password',
+      // LineUp-branded reset via our edge function (SendGrid), NOT GoTrue's
+      // global/shared mail. The function replies identically for known and
+      // unknown addresses (no account-existence disclosure), so we always show
+      // the "sent" state. The mail carries a token_hash deep link that the app
+      // consumes via verifyOTP — no PKCE device verifier, no onewell fallback.
+      await Supabase.instance.client.functions.invoke(
+        'lineup-password-reset',
+        body: {'email': email},
       );
       if (!mounted) return;
       setState(() => _sent = true);

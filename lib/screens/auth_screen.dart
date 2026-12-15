@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../l10n/app_localizations.dart';
+import '../services/biometric_service.dart';
 import '../theme/cs_theme.dart';
 import '../widgets/ui/ui.dart';
 import 'email_verification_pending_screen.dart';
@@ -47,10 +48,61 @@ class _AuthScreenState extends State<AuthScreen>
   bool _regPasswordVisible = false;
   bool _regConfirmVisible = false;
 
+  bool _biometricAvailable = false;
+  bool _biometricEnabled = false;
+  bool _biometricLoading = false;
+
   @override
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 2, vsync: this);
+    _checkBiometric();
+  }
+
+  Future<void> _checkBiometric() async {
+    final available = await BiometricService.isAvailable();
+    final enabled = await BiometricService.isEnabled();
+    if (mounted) {
+      setState(() {
+        _biometricAvailable = available;
+        _biometricEnabled = enabled;
+      });
+    }
+  }
+
+  Future<void> _biometricLogin() async {
+    final l = AppLocalizations.of(context)!;
+    setState(() => _biometricLoading = true);
+    try {
+      final creds = await BiometricService.authenticate(
+        reason: l.biometricReason,
+      );
+      if (creds == null) {
+        if (mounted) setState(() => _biometricLoading = false);
+        return;
+      }
+
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: creds.email,
+        password: creds.password,
+      );
+
+      if (!mounted) return;
+      if (widget.showClose && Navigator.canPop(context)) {
+        Navigator.of(context).pop();
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      // Credentials may have changed - disable biometric
+      await BiometricService.disable();
+      setState(() => _biometricEnabled = false);
+      CsToast.error(context, _mapAuthError(e));
+    } catch (e) {
+      if (!mounted) return;
+      CsToast.error(context, l.loginFailed);
+    } finally {
+      if (mounted) setState(() => _biometricLoading = false);
+    }
   }
 
   @override
@@ -101,6 +153,35 @@ class _AuthScreenState extends State<AuthScreen>
         email: email,
         password: password,
       );
+
+      // Offer biometric setup after successful login
+      if (mounted && _biometricAvailable && !_biometricEnabled) {
+        final l2 = AppLocalizations.of(context)!;
+        final shouldEnable = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(l2.biometricSetupTitle),
+            content: Text(l2.biometricSetupBody),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l2.biometricSetupLater),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(l2.biometricSetupEnable),
+              ),
+            ],
+          ),
+        );
+        if (shouldEnable == true) {
+          await BiometricService.enable(email, password);
+          if (mounted) {
+            setState(() => _biometricEnabled = true);
+          }
+        }
+      }
+
       // If pushed from in-app CTA, pop back so the user lands on the
       // previous screen.  AuthGate underneath will have already reacted
       // to the new session.
@@ -198,7 +279,7 @@ class _AuthScreenState extends State<AuthScreen>
 
         final returnedEmail = await Navigator.of(context).push<String>(
           MaterialPageRoute(
-            builder: (_) => EmailVerificationPendingScreen(email: email),
+            builder: (_) => EmailVerificationPendingScreen(email: email, password: password),
           ),
         );
 
@@ -502,6 +583,27 @@ class _AuthScreenState extends State<AuthScreen>
           onPressed: _loginLoading ? null : _login,
           icon: const Icon(Icons.login_rounded, size: 18),
         ),
+
+        // Biometric login
+        if (_biometricAvailable && _biometricEnabled) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _biometricLoading ? null : _biometricLogin,
+              icon: const Icon(Icons.fingerprint, size: 20),
+              label: Text(_biometricLoading ? l.biometricLoading : l.biometricLogin),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                side: BorderSide(color: CsColors.gray300),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(CsRadii.md),
+                ),
+                foregroundColor: CsColors.gray900,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

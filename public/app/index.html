@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lineup — Interclub-Teammanagement</title>
+  <meta name="description" content="Lineup ist die App fuer Interclub-Teammanagement. Aufstellung, Verfuegbarkeit, Fahrgemeinschaften, Essen und Spesen - alles in einer App.">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎾</text></svg>">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #FAF9F6;
+      --black: #000000;
+      --white: #FFFFFF;
+      --gray: #8E8E93;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--black);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Nav */
+    nav {
+      padding: 20px 0;
+      display: flex;
+      align-items: center;
+    }
+    .logo {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    /* Hero wrapper */
+    .hero-wrap {
+      position: relative;
+      overflow: hidden;
+    }
+    #ball-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .hero {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 80px 0 60px;
+    }
+    .hero h1 {
+      font-size: clamp(42px, 8vw, 64px);
+      font-weight: 200;
+      letter-spacing: -2px;
+      line-height: 1.05;
+      margin-bottom: 20px;
+    }
+    .hero h1 strong { font-weight: 700; }
+    .hero-sub {
+      font-size: 18px;
+      color: var(--gray);
+      line-height: 1.6;
+      max-width: 480px;
+      margin: 0 auto 36px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--black);
+      color: var(--white);
+      padding: 16px 32px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.2s, opacity 0.2s;
+      margin: 0 4px 8px;
+    }
+    .badge:hover { transform: scale(1.03); opacity: 0.9; }
+    .badge svg { width: 20px; height: 20px; fill: #fff; flex-shrink: 0; }
+    .cta-hint {
+      display: block;
+      margin-top: 16px;
+      font-size: 13px;
+      color: #AEAEB2;
+      line-height: 1.5;
+    }
+
+    /* Stats */
+    .stats {
+      background: var(--black);
+      border-radius: 28px;
+      padding: 32px;
+      display: flex;
+      justify-content: space-around;
+      margin: 20px 0 40px;
+    }
+    .stat { text-align: center; }
+    .stat-value {
+      font-size: 32px;
+      font-weight: 200;
+      color: var(--white);
+      letter-spacing: -1px;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: var(--gray);
+      margin-top: 4px;
+    }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      padding: 40px 0;
+      color: var(--gray);
+      font-size: 13px;
+    }
+
+    /* ── Desktop ── */
+    @media (min-width: 768px) {
+      .container {
+        max-width: 1200px;
+        padding: 0 48px;
+      }
+      nav { padding: 28px 0; }
+      .logo { font-size: 26px; }
+
+      .hero { padding: 140px 0 100px; }
+      .hero h1 {
+        font-size: 80px;
+        letter-spacing: -3px;
+        margin-bottom: 28px;
+      }
+      .hero-sub {
+        font-size: 24px;
+        max-width: 640px;
+        margin-bottom: 52px;
+      }
+      .badge {
+        padding: 20px 52px;
+        font-size: 19px;
+        margin: 0 6px 12px;
+      }
+      .badge svg { width: 24px; height: 24px; }
+      .cta-hint { font-size: 14px; margin-top: 24px; }
+
+      .stats {
+        max-width: 1000px;
+        margin: 32px auto 64px;
+        padding: 44px;
+        border-radius: 32px;
+      }
+      .stat-value { font-size: 44px; }
+      .stat-label { font-size: 14px; margin-top: 6px; }
+
+      footer { padding: 60px 0; font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <nav>
+    <div class="logo">Lineup</div>
+  </nav>
+</div>
+
+<!-- Hero with 3D ball -->
+<div class="hero-wrap">
+  <canvas id="ball-canvas"></canvas>
+  <div class="container">
+    <div class="hero">
+      <h1>Dein Team.<br><strong>Deine Matches.</strong></h1>
+      <p class="hero-sub">Interclub-Teammanagement leicht gemacht. Aufstellung, Verf&uuml;gbarkeit, Fahrgemeinschaften, Essen &amp; Spesen - alles in einer App.</p>
+      <div>
+        <a class="badge" href="https://apps.apple.com/ch/app/lineup/id6759263599" target="_blank">
+          <svg viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+          App Store (iOS)
+        </a>
+        <a class="badge" href="/lineup.apk" download>
+          <svg viewBox="0 0 24 24"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z"/></svg>
+          APK herunterladen
+        </a>
+      </div>
+      <span class="cta-hint">Android: Nach dem Download die APK &ouml;ffnen. Ggf. &laquo;Unbekannte Quellen&raquo; erlauben.</span>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-value">Gratis</div>
+      <div class="stat-label">F&uuml;r immer</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">iOS</div>
+      <div class="stat-label">App Store</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">Android</div>
+      <div class="stat-label">APK Download</div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer>
+    <p>&copy; 2026 Lineup. Made in Switzerland 🇨🇭</p>
+  </footer>
+
+</div>
+
+<script>
+(function() {
+  var canvas = document.getElementById('ball-canvas');
+  var wrap = canvas.parentElement;
+  var isMobile = window.innerWidth < 768;
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+  camera.position.z = 6;
+
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+
+  // Warm studio lighting
+  scene.add(new THREE.AmbientLight(0xFFF8E7, 0.7));
+  var key = new THREE.DirectionalLight(0xFFFAF0, 1.0);
+  key.position.set(-2, 4, 5);
+  scene.add(key);
+  var fill = new THREE.DirectionalLight(0xFFF0D4, 0.35);
+  fill.position.set(3, 0, -3);
+  scene.add(fill);
+
+  // Procedural felt bump map
+  var bumpSize = 128;
+  var bumpData = new Uint8Array(bumpSize * bumpSize);
+  for (var i = 0; i < bumpData.length; i++) {
+    bumpData[i] = Math.random() * 35 + 220;
+  }
+  var bumpTex = new THREE.DataTexture(bumpData, bumpSize, bumpSize, THREE.LuminanceFormat);
+  bumpTex.wrapS = THREE.RepeatWrapping;
+  bumpTex.wrapT = THREE.RepeatWrapping;
+  bumpTex.repeat.set(10, 10);
+  bumpTex.needsUpdate = true;
+
+  function makeSeamCurve(radius, amplitude, offset) {
+    var pts = [];
+    var steps = 200;
+    for (var i = 0; i <= steps; i++) {
+      var t = (i / steps) * Math.PI * 2;
+      var lon = t;
+      var lat = amplitude * Math.sin(2 * t + offset);
+      var R = radius * 1.008;
+      var x = R * Math.cos(lat) * Math.cos(lon);
+      var y = R * Math.sin(lat);
+      var z = R * Math.cos(lat) * Math.sin(lon);
+      pts.push(new THREE.Vector3(x, y, z));
+    }
+    return new THREE.CatmullRomCurve3(pts, true);
+  }
+
+  function makeBall(radius) {
+    var group = new THREE.Group();
+    var geo = new THREE.SphereGeometry(radius, 64, 64);
+    var mat = new THREE.MeshStandardMaterial({
+      color: 0xC6D631,
+      roughness: 0.95,
+      metalness: 0.0,
+      bumpMap: bumpTex,
+      bumpScale: 0.01 * radius,
+    });
+    group.add(new THREE.Mesh(geo, mat));
+
+    var seamMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.5, metalness: 0.0 });
+    var thick = radius * 0.02;
+    var amp = 0.75;
+    var gap = 0.04;
+    for (var s = -1; s <= 1; s += 2) {
+      var curve = makeSeamCurve(radius, amp, s * gap);
+      var tubeGeo = new THREE.TubeGeometry(curve, 160, thick, 6, true);
+      group.add(new THREE.Mesh(tubeGeo, seamMat));
+    }
+    return group;
+  }
+
+  var r = 0.42;
+
+  if (isMobile) {
+    var mobileR = r * 0.7;
+    var ballM = makeBall(mobileR);
+    var vFov = camera.fov * Math.PI / 180;
+    var visH = 2 * Math.tan(vFov / 2) * camera.position.z;
+    var visW = visH * camera.aspect;
+    var mx = visW * 0.32;
+    var myBase = visH * 0.42;
+    ballM.position.set(mx, myBase, 0);
+    scene.add(ballM);
+
+    function animateM() {
+      requestAnimationFrame(animateM);
+      var t = Date.now() * 0.0005;
+      ballM.rotation.y = t * 1.8;
+      ballM.rotation.x = Math.sin(t * 1.2) * 0.2;
+      ballM.position.y = myBase + Math.sin(t * 2.0) * 0.05;
+      renderer.render(scene, camera);
+    }
+    animateM();
+  } else {
+    var ballL = makeBall(r);
+    ballL.position.set(-3.2, 0.5, 0);
+    scene.add(ballL);
+
+    var ballR2 = makeBall(r);
+    ballR2.position.set(3.2, -0.4, 0);
+    scene.add(ballR2);
+
+    function animate2() {
+      requestAnimationFrame(animate2);
+      var t = Date.now() * 0.0005;
+      ballL.rotation.y = t * 1.5;
+      ballL.rotation.x = Math.sin(t * 1.0) * 0.18;
+      ballL.position.y = 0.5 + Math.sin(t * 1.8) * 0.08;
+      ballR2.rotation.y = t * 2.2;
+      ballR2.rotation.z = Math.sin(t * 1.4) * 0.2;
+      ballR2.position.y = -0.4 + Math.sin(t * 2.4) * 0.07;
+      renderer.render(scene, camera);
+    }
+    animate2();
+  }
+
+  window.addEventListener('resize', function() {
+    var w = wrap.clientWidth;
+    var h = wrap.clientHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+})();
+</script>
+
+</body>
+</html>

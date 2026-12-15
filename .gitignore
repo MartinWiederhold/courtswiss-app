@@ -44,3 +44,31 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 .env
+
+# Local Netlify folder
+.netlify
+
+# Secrets, keys, and private material
+*.p8
+*.p12
+*.key
+*.keystore
+*.jks
+service-account*.json
+secrets*.json
+.env.*
+
+# Build logs and transient reports
+android_build_matches_last200.txt
+android_build_verbose.txt
+android_strip_log.txt
+android_strip_verbose.txt
+android_verbose.txt
+ios_device_report.md
+REPORT_ANDROID_BUILD.md
+
+# Migration helper outputs
+migration/out/
+
+# Claude helper
+.claude/

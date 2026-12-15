@@ -1,0 +1,47 @@
+# ============================================================================
+# LineUp dedicated target — Supabase Auth config (Step 6).
+# Merge this [auth] section into the TARGET project's supabase/config.toml and
+# apply with `supabase config push` AFTER `supabase link --project-ref <TARGET>`.
+# This is for the dedicated LineUp project ONLY — never push to kahdb.
+#
+# Secrets stay server-side: the SendGrid send-key is injected via env at push
+# time (SENDGRID_SMTP_PASSWORD), never written to the repo.
+# ============================================================================
+
+[auth]
+# Confirmed LineUp Site URL — MUST be a LineUp-owned URL, never onewell.ch.
+# Fill before push (placeholder on purpose).
+site_url = "https://REPLACE_WITH_CONFIRMED_LINEUP_SITE_URL"
+
+# Exact app redirects for the password-reset + login deep links, plus the
+# existing invite redirect targets (keep whatever the invite flow already uses).
+additional_redirect_urls = [
+  "io.courtswiss://reset-password",
+  "io.courtswiss://login",
+  # "https://<existing-invite-redirect-if-any>",
+]
+
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+# Keep in line with the source project's behavior (adjust if confirmations are used).
+enable_confirmations = false
+# Do NOT grant anon/authenticated EXECUTE on migrate_anon_user_data in this
+# project (hardening — see migration note). Automatic anon→registered linking
+# stays limited to the same-device in-place upgrade; cross-account folds go
+# through the authorized, captain-approved claim flow.
+
+[auth.email.template.recovery]
+subject = "LineUp – Passwort zurücksetzen"
+content_path = "./migration/target/email/reset_password.html"
+
+[auth.email.smtp]
+enabled = true
+host = "smtp.sendgrid.net"
+port = 587
+user = "apikey"
+pass = "env(SENDGRID_SMTP_PASSWORD)"   # SendGrid send-key — server-side only
+admin_email = "wiederhold.martin@web.de"
+sender_name = "LineUp"

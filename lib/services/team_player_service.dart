@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/ranking_data.dart';
 
@@ -132,6 +133,89 @@ class TeamPlayerService {
       'remove_captain_player_slot',
       params: {'p_team_id': teamId},
     );
+  }
+
+  /// Update a player's name and ranking (captain only, via RPC).
+  static Future<void> updatePlayer({
+    required String playerId,
+    required String firstName,
+    required String lastName,
+    int? ranking,
+  }) async {
+    debugPrint('[TeamPlayerService] updatePlayer id=$playerId');
+    try {
+      await _supabase.rpc(
+        'update_team_player',
+        params: {
+          'p_player_id': playerId,
+          'p_first_name': firstName,
+          'p_last_name': lastName,
+          'p_ranking': ranking,
+        },
+      );
+    } on PostgrestException catch (e) {
+      debugPrint('[TeamPlayerService] updatePlayer error: ${e.message}');
+      final reason = e.hint ?? e.message;
+      throw Exception('Datenbankfehler: $reason');
+    }
+  }
+
+  /// Remove a player from the team (captain only, via RPC).
+  static Future<void> removePlayer({required String playerId}) async {
+    debugPrint('[TeamPlayerService] removePlayer id=$playerId');
+    try {
+      await _supabase.rpc(
+        'remove_team_player',
+        params: {'p_player_id': playerId},
+      );
+    } on PostgrestException catch (e) {
+      debugPrint('[TeamPlayerService] removePlayer error: ${e.message}');
+      final reason = e.hint ?? e.message;
+      throw Exception('Datenbankfehler: $reason');
+    }
+  }
+
+  /// Self-register: player creates their own slot after joining via invite.
+  /// The slot is automatically claimed by the calling user.
+  static Future<Map<String, dynamic>> selfRegisterPlayer({
+    required String teamId,
+    required String firstName,
+    required String lastName,
+    int? ranking,
+  }) async {
+    final uid = _supabase.auth.currentUser?.id;
+    if (uid == null) {
+      throw Exception('Nicht eingeloggt. Bitte erneut anmelden.');
+    }
+
+    debugPrint('[TeamPlayerService] selfRegisterPlayer '
+        'teamId=$teamId name=$firstName $lastName ranking=$ranking');
+
+    try {
+      final result = await _supabase.rpc(
+        'self_register_team_player',
+        params: {
+          'p_team_id': teamId,
+          'p_first_name': firstName,
+          'p_last_name': lastName,
+          'p_ranking': ranking,
+        },
+      );
+
+      if (result == null || result is! Map) {
+        debugPrint('[TeamPlayerService] selfRegisterPlayer – '
+            'unexpected result: $result');
+        throw Exception('Unerwartete Serverantwort.');
+      }
+
+      debugPrint('[TeamPlayerService] selfRegisterPlayer OK: $result');
+      return Map<String, dynamic>.from(result);
+    } on PostgrestException catch (e) {
+      debugPrint('[TeamPlayerService] selfRegisterPlayer PostgrestException: '
+          'code=${e.code} message=${e.message} hint=${e.hint}');
+      final reason = e.hint ?? e.message;
+      throw Exception('Datenbankfehler: $reason');
+    }
   }
 
   /// Build a lookup map: user_id → player slot data (for claimed players).

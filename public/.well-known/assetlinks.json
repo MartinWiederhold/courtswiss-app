@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ch.onewell.lineup",
+      "sha256_cert_fingerprints": [
+        "B5:E2:85:10:9E:D6:70:A6:64:C5:7A:C1:09:EC:4E:FC:52:BC:6C:CC:F5:54:2D:17:11:4F:6B:C4:B3:56:99:7B",
+        "95:A9:07:EC:0D:CE:0C:1C:40:20:76:C5:3A:4F:50:DC:12:0E:50:34:75:92:9F:C0:0A:30:D4:93:C3:58:25:91"
+      ]
+    }
+  }
+]

@@ -417,3 +417,12 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/support-contact/deno.json"
 entrypoint = "./functions/support-contact/index.ts"
+
+# ── lineup-password-reset: LineUp-branded reset mail via SendGrid ──
+# Generates the recovery link (admin) + sends it itself. No global SMTP/template
+# or project-wide hook change. Secrets: SUPABASE_URL, SERVICE_ROLE_KEY,
+# SENDGRID_API_KEY. Pre-auth → verify_jwt = false.
+[functions.lineup-password-reset]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/lineup-password-reset/index.ts"

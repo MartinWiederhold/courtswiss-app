@@ -564,6 +564,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chipPlayer => 'Player';
 
   @override
+  String get chipJoined => 'Joined';
+
+  @override
   String get changeAvatarTooltip => 'Change profile picture';
 
   @override
@@ -1419,4 +1422,95 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get undo => 'Undo';
+
+  @override
+  String get selfRegTitle => 'Join team';
+
+  @override
+  String get selfRegSubtitle =>
+      'Enter your details so your team can recognize you.';
+
+  @override
+  String get selfRegButton => 'Join team';
+
+  @override
+  String selfRegWelcome(String name) {
+    return 'Welcome to the team, $name!';
+  }
+
+  @override
+  String get selfRegError => 'Registration failed.';
+
+  @override
+  String get editPlayer => 'Edit player';
+
+  @override
+  String get playerUpdated => 'Player updated';
+
+  @override
+  String get playerUpdateError => 'Player could not be updated.';
+
+  @override
+  String get removePlayerConfirmTitle => 'Remove player?';
+
+  @override
+  String removePlayerConfirmBody(String name) {
+    return 'Do you really want to remove $name from the team?';
+  }
+
+  @override
+  String get playerRemoved => 'Player removed';
+
+  @override
+  String get playerRemoveError => 'Player could not be removed.';
+
+  @override
+  String get removePlayerButton => 'Remove player';
+
+  @override
+  String get editProfile => 'Edit profile';
+
+  @override
+  String get leaveTeam => 'Leave team';
+
+  @override
+  String get leaveTeamConfirmTitle => 'Leave team?';
+
+  @override
+  String get leaveTeamConfirmBody => 'Do you really want to leave this team?';
+
+  @override
+  String get leftTeam => 'Left team';
+
+  @override
+  String get leaveTeamError => 'Could not leave team.';
+
+  @override
+  String get biometricLogin => 'Sign in with Face ID / Biometrics';
+
+  @override
+  String get biometricLoading => 'Authenticating...';
+
+  @override
+  String get biometricReason => 'Please authenticate to sign in.';
+
+  @override
+  String get biometricSetupTitle => 'Enable Face ID?';
+
+  @override
+  String get biometricSetupBody =>
+      'Would you like to sign in with Face ID / Biometrics next time?';
+
+  @override
+  String get biometricSetupEnable => 'Enable';
+
+  @override
+  String get biometricSetupLater => 'Later';
+
+  @override
+  String get iConfirmedEmail => 'I confirmed my email';
+
+  @override
+  String get emailNotYetConfirmed =>
+      'Email not yet confirmed. Please check your inbox.';
 }

@@ -80,10 +80,8 @@ class TeamService {
       if (sportKey != null) 'sport_key': sportKey,
     };
 
-    // ignore: avoid_print
-    print('createTeam user.id=${user.id}');
-    // ignore: avoid_print
-    print('createTeam payload=$payload');
+    debugPrint('[TeamService] createTeam user.id=${user.id}');
+    debugPrint('[TeamService] createTeam payload=$payload');
 
     final inserted = await _supabase
         .from('cs_teams')
@@ -93,8 +91,7 @@ class TeamService {
 
     final teamId = inserted['id'] as String;
 
-    // ignore: avoid_print
-    print('createTeam teamId=$teamId, userId=${user.id}');
+    debugPrint('[TeamService] createTeam teamId=$teamId, userId=${user.id}');
 
     try {
       final memberPayload = <String, dynamic>{
@@ -110,14 +107,12 @@ class TeamService {
       await _supabase
           .from('cs_team_members')
           .upsert(memberPayload, onConflict: 'team_id,user_id');
-      // ignore: avoid_print
-      print(
-        'createTeam captain member inserted/upserted OK '
+      debugPrint(
+        '[TeamService] createTeam captain member inserted/upserted OK '
         '(is_playing=false, nickname=${captainNickname ?? "null"})',
       );
     } catch (e) {
-      // ignore: avoid_print
-      print('createTeam member insert FAILED: $e');
+      debugPrint('[TeamService] createTeam member insert FAILED: $e');
       throw Exception(
         'Team erstellt (id=$teamId), aber Captain-Eintrag fehlgeschlagen: $e',
       );
@@ -134,18 +129,15 @@ class TeamService {
       throw Exception('Not logged in (currentUser is null)');
     }
 
-    // ignore: avoid_print
-    print('TEAM_DELETE_TAP teamId=$teamId userId=${user.id}');
+    debugPrint('[TeamService] TEAM_DELETE_TAP teamId=$teamId userId=${user.id}');
 
     try {
       await _supabase.from('cs_teams').delete().eq('id', teamId);
-      // ignore: avoid_print
-      print('TEAM_DELETE success teamId=$teamId');
+      debugPrint('[TeamService] TEAM_DELETE success teamId=$teamId');
       // Notify listeners (e.g. SpieleOverviewScreen) to refresh
       teamChangeNotifier.value++;
     } catch (e) {
-      // ignore: avoid_print
-      print('TEAM_DELETE error teamId=$teamId err=$e');
+      debugPrint('[TeamService] TEAM_DELETE error teamId=$teamId err=$e');
       rethrow;
     }
   }
@@ -159,8 +151,7 @@ class TeamService {
       throw Exception('Not logged in (currentUser is null)');
     }
 
-    // ignore: avoid_print
-    print('TEAM_LEAVE teamId=$teamId userId=${user.id}');
+    debugPrint('[TeamService] TEAM_LEAVE teamId=$teamId userId=${user.id}');
 
     try {
       await _supabase
@@ -168,13 +159,11 @@ class TeamService {
           .delete()
           .eq('team_id', teamId)
           .eq('user_id', user.id);
-      // ignore: avoid_print
-      print('TEAM_LEAVE success teamId=$teamId');
+      debugPrint('[TeamService] TEAM_LEAVE success teamId=$teamId');
       // Notify listeners (e.g. SpieleOverviewScreen) to refresh
       teamChangeNotifier.value++;
     } catch (e) {
-      // ignore: avoid_print
-      print('TEAM_LEAVE error teamId=$teamId err=$e');
+      debugPrint('[TeamService] TEAM_LEAVE error teamId=$teamId err=$e');
       rethrow;
     }
   }

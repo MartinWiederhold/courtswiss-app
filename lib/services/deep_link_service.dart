@@ -41,6 +41,18 @@ class DeepLinkService {
   final _tokenController = StreamController<String>.broadcast();
   Stream<String> get onInviteToken => _tokenController.stream;
 
+  // ── Password recovery (LineUp reset mail) ─────────────────
+  // Our LineUp reset mail links to:
+  //   io.courtswiss://reset-password?token_hash=XYZ&type=recovery
+  // We surface the token_hash; AuthGate consumes it via verifyOTP(recovery)
+  // once it is listening (avoids a cold-start race). No GoTrue redirect is
+  // involved, so this can never fall back to the shared Site URL / onewell.ch.
+  final _recoveryController = StreamController<String>.broadcast();
+  Stream<String> get onRecoveryTokenHash => _recoveryController.stream;
+  String? _pendingRecoveryTokenHash;
+  String? get pendingRecoveryTokenHash => _pendingRecoveryTokenHash;
+  void clearPendingRecovery() => _pendingRecoveryTokenHash = null;
+
   StreamSubscription<Uri>? _sub;
 
   /// Initialize: check initial link + listen for future links
@@ -65,6 +77,22 @@ class DeepLinkService {
   void _handleUri(Uri uri) {
     debugPrint('DeepLinkService: received uri=$uri');
 
+    // ── Password recovery (LineUp reset mail) ─────────────
+    // Verified HTTPS link:  https://courtswiss.netlify.app/reset-password?token_hash=...&type=recovery
+    // Custom-scheme fallback: io.courtswiss://reset-password?token_hash=...&type=recovery
+    final th = uri.queryParameters['token_hash'];
+    final isResetTarget = uri.host == 'reset-password' ||
+        (uri.host == 'courtswiss.netlify.app' &&
+            uri.path.startsWith('/reset-password'));
+    if (isResetTarget &&
+        uri.queryParameters['type'] == 'recovery' &&
+        th != null && th.isNotEmpty) {
+      debugPrint('DeepLinkService: password-recovery link received');
+      _pendingRecoveryTokenHash = th;
+      _recoveryController.add(th);
+      return;
+    }
+
     // ── Invite token ──────────────────────────────────────
     // lineup://join?token=XYZ  or  https://lineup.app/join?token=XYZ
     final token = uri.queryParameters['token'];
@@ -87,5 +115,6 @@ class DeepLinkService {
   void dispose() {
     _sub?.cancel();
     _tokenController.close();
+    _recoveryController.close();
   }
 }

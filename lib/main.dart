@@ -62,6 +62,7 @@ Future<void> main() async {
   await Supabase.initialize(
     url: dotenv.env['SUPABASE_URL']!,
     anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    postgrestOptions: const PostgrestClientOptions(schema: 'courtswiss'),
     authOptions: const FlutterAuthClientOptions(
       authFlowType: AuthFlowType.pkce,
     ),
@@ -70,8 +71,7 @@ Future<void> main() async {
   // ── No longer auto-creating anonymous session on cold start ──
   // Anonymous sessions are created on-demand ONLY when an invite link
   // is opened without an existing session (see AuthGate._handleInviteAnon).
-  // ignore: avoid_print
-  print('APP_START userId=${Supabase.instance.client.auth.currentUser?.id}');
+  debugPrint('[main] APP_START userId=${Supabase.instance.client.auth.currentUser?.id}');
 
   await DeepLinkService.instance.init();
 

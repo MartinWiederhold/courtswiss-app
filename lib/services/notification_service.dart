@@ -95,7 +95,7 @@ class NotificationService {
         .channel('cs_notifications:$uid')
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
-          schema: 'public',
+          schema: 'courtswiss',
           table: 'cs_notifications',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
@@ -202,6 +202,10 @@ class NotificationService {
         return 'Ersatz abgelehnt';
       case 'sub_chain_next':
         return 'Nächster Ersatz angefragt';
+      case 'player_joined':
+        return 'Neuer Spieler';
+      case 'carpool_cancelled':
+        return 'Fahrgemeinschaft entfernt';
       case 'match_reminder_24h':
         return 'Spielerinnerung – morgen';
       case 'match_reminder_2h':
@@ -341,6 +345,12 @@ class NotificationService {
         final nextName = p['next_substitute_name'] ?? '?';
         final origNameChain = p['original_name'] ?? '?';
         return '$nextName wurde als nächster Ersatz angefragt (für $origNameChain)';
+      case 'player_joined':
+        final joinedName = p['player_name'] ?? '?';
+        return '$joinedName ist dem Team beigetreten';
+      case 'carpool_cancelled':
+        final driverName = p['driver_name'] ?? '?';
+        return 'Die Fahrgemeinschaft von $driverName wurde entfernt';
       case 'match_reminder_24h':
         return 'Morgen steht ein Match an – sei bereit!';
       case 'match_reminder_2h':

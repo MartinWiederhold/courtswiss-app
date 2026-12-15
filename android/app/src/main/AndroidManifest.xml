@@ -59,6 +59,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="courtswiss.netlify.app" android:pathPrefix="/join" />
             </intent-filter>
+
+            <!-- App Link (verified): https://courtswiss.netlify.app/reset-password?token_hash=... -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="courtswiss.netlify.app" android:pathPrefix="/reset-password" />
+            </intent-filter>
         </activity>
         <!-- FCM: default notification channel (matches LocalNotificationService) -->
         <meta-data

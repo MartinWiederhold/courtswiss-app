@@ -222,17 +222,11 @@ class PushService {
       return;
     }
 
-    // Avoid duplicate registrations for the same user + same token
-    if (userId == _lastRegisteredUserId && token == lastToken) {
-      // Already registered exactly this combination → skip
-      // (but still allow if token is new even if userId is same)
-    }
-
     final tokenPrefix = token.length > 12 ? token.substring(0, 12) : token;
     // ignore: avoid_print
     print(
       'PushService REGISTER userId=${userId.substring(0, 8)}… '
-      'token=$tokenPrefix…',
+      'token=$tokenPrefix… platform=${Platform.isIOS ? "ios" : "android"}',
     );
 
     try {
@@ -244,7 +238,8 @@ class PushService {
       // ignore: avoid_print
       print('PushService REGISTER OK for ${userId.substring(0, 8)}…');
     } catch (e) {
-      debugPrint('PushService _registerToken error: $e');
+      // ignore: avoid_print
+      print('PushService REGISTER FAILED: $e');
     }
   }
 
