@@ -12,8 +12,10 @@
 // client IP (server-side RPC cs_pw_reset_allow). Same public {ok:true} reply
 // for existing and unknown accounts. Never logs email, link, or token.
 //
-// Secrets (function secrets, never in repo): SUPABASE_URL, SERVICE_ROLE_KEY,
-// SENDGRID_API_KEY. Deploy with verify_jwt = false.
+// Secrets (function secrets, never in repo): SUPABASE_URL and
+// SUPABASE_SERVICE_ROLE_KEY are auto-injected. LINEUP_SENDGRID_API_KEY is
+// LineUp-owned — never reuse a shared SENDGRID_API_KEY from another app in
+// this project. Deploy with verify_jwt = false.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -41,10 +43,10 @@ Deno.serve(async (req: Request) => {
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
 
   // SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are auto-injected into deployed
-  // functions → only SENDGRID_API_KEY must be set as a function secret.
+  // functions → only LINEUP_SENDGRID_API_KEY must be set as a function secret.
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SR = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const SENDGRID_API_KEY = Deno.env.get("SENDGRID_API_KEY")!;
+  const SENDGRID_API_KEY = Deno.env.get("LINEUP_SENDGRID_API_KEY")!;
 
   // 1) Registered-LineUp-account + rate-limit gate (per email AND per IP).
   //    Uniform public reply regardless of the result.

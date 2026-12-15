@@ -38,6 +38,7 @@ class _AuthGateState extends State<AuthGate> {
   StreamSubscription<String>? _inviteSub;
   StreamSubscription<AuthState>? _authEventSub;
   StreamSubscription<String>? _recoverySub;
+  StreamSubscription<String>? _signupSub;
 
   /// True while we're creating an on-demand anon session for an invite.
   bool _creatingAnonForInvite = false;
@@ -51,6 +52,7 @@ class _AuthGateState extends State<AuthGate> {
     _listenForInviteWithoutSession();
     _listenForAuthEvents();
     _listenForPasswordRecovery();
+    _listenForSignupConfirmation();
   }
 
   @override
@@ -58,6 +60,7 @@ class _AuthGateState extends State<AuthGate> {
     _inviteSub?.cancel();
     _authEventSub?.cancel();
     _recoverySub?.cancel();
+    _signupSub?.cancel();
     super.dispose();
   }
 
@@ -91,6 +94,36 @@ class _AuthGateState extends State<AuthGate> {
       debugPrint('AuthGate: recovery verifyOTP failed: $e');
       // ctx is fetched fresh from the global navigator AFTER the await (not a
       // captured/stale BuildContext), so this is safe.
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) {
+        // ignore: use_build_context_synchronously
+        CsToast.error(ctx, 'Link ungültig oder abgelaufen. Bitte neu anfordern.');
+      }
+    }
+  }
+
+  /// Consume signup-confirmation deep links from the LineUp signup mail.
+  /// Mail link: https://courtswiss.netlify.app/confirm?token_hash=…&type=signup
+  /// verifyOTP(signup) marks the account as confirmed AND establishes a session
+  /// — AuthGate.build then switches to LoggedInScreen automatically.
+  void _listenForSignupConfirmation() {
+    _signupSub =
+        DeepLinkService.instance.onSignupTokenHash.listen(_consumeSignup);
+    final pending = DeepLinkService.instance.pendingSignupTokenHash;
+    if (pending != null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _consumeSignup(pending));
+    }
+  }
+
+  Future<void> _consumeSignup(String tokenHash) async {
+    DeepLinkService.instance.clearPendingSignup();
+    try {
+      await Supabase.instance.client.auth
+          .verifyOTP(type: OtpType.signup, tokenHash: tokenHash);
+      // Success → gotrue emits signedIn → AuthGate rebuilds → LoggedInScreen.
+    } catch (e) {
+      debugPrint('AuthGate: signup verifyOTP failed: $e');
       final ctx = navigatorKey.currentContext;
       if (ctx != null) {
         // ignore: use_build_context_synchronously

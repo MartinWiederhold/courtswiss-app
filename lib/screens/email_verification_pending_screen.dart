@@ -97,18 +97,16 @@ class _EmailVerificationPendingScreenState
     final l = AppLocalizations.of(context)!;
     setState(() => _resending = true);
     try {
-      await Supabase.instance.client.auth.resend(
-        type: OtpType.signup,
-        email: widget.email,
-        emailRedirectTo: 'io.courtswiss://login',
+      // Re-issue via LineUp-branded signup function — never GoTrue's global
+      // resend (which uses the shared SMTP / Onewell template). The function
+      // is idempotent for pending accounts; already-confirmed accounts silently
+      // receive no new mail. We optimistically show "success" either way.
+      await Supabase.instance.client.functions.invoke(
+        'lineup-signup',
+        body: {'email': widget.email, 'password': widget.password ?? ''},
       );
       if (!mounted) return;
       CsToast.success(context, l.resendEmailSuccess);
-    } on AuthException catch (e) {
-      if (!mounted) return;
-      debugPrint('resendEmail AuthException: '
-          'statusCode=${e.statusCode} message=${e.message}');
-      CsToast.error(context, l.resendEmailRateLimit);
     } catch (e) {
       if (!mounted) return;
       debugPrint('resendEmail error: $e');

@@ -207,14 +207,6 @@ class _AuthScreenState extends State<AuthScreen>
   //  REGISTER
   // ══════════════════════════════════════════════════════════
 
-  /// Returns `true` when the current session is an anonymous user
-  /// (i.e. has no email). In that case we can upgrade in-place via
-  /// `updateUser()` to keep the same user_id and avoid DB migration.
-  bool get _isCurrentSessionAnon {
-    final user = Supabase.instance.client.auth.currentUser;
-    return user != null && user.email == null;
-  }
-
   Future<void> _register() async {
     final l = AppLocalizations.of(context)!;
     final email = _regEmailCtrl.text.trim().toLowerCase();
@@ -237,65 +229,45 @@ class _AuthScreenState extends State<AuthScreen>
 
     setState(() => _regLoading = true);
     try {
-      bool navigateToPending = false;
-
-      if (_isCurrentSessionAnon) {
-        // ── Anon upgrade path ─────────────────────────────────
-        // Upgrade the anonymous user in-place so the user_id stays
-        // the same and no data migration is necessary.
-        debugPrint('AuthScreen: upgrading anon user via updateUser');
-        final res = await Supabase.instance.client.auth.updateUser(
-          UserAttributes(email: email, password: password),
-          emailRedirectTo: 'io.courtswiss://login',
+      // ── LineUp-branded signup (bypasses the shared project's Onewell mail) ──
+      // Uses the `lineup-signup` edge function which calls admin generate_link
+      // under the hood and sends the mail itself via SendGrid. The anon-upgrade
+      // path is gone on purpose: `updateUser(email: …)` would trigger GoTrue's
+      // global email-change mail (Onewell-branded). IdentityLinkService.saveAnonUid()
+      // has already been called when the anon session was created, and
+      // migrateIfNeeded() in LoggedInScreen._init migrates data after the user
+      // signs in with their new email/password.
+      try {
+        await Supabase.instance.client.functions.invoke(
+          'lineup-signup',
+          body: {'email': email, 'password': password},
         );
-
-        if (!mounted) return;
-
-        // After updateUser with a new email Supabase sends a
-        // confirmation link. The user object will have
-        // emailConfirmedAt == null until the link is clicked.
-        navigateToPending =
-            res.user != null && res.user!.emailConfirmedAt == null;
-      } else {
-        // ── Fresh sign-up path ────────────────────────────────
-        final res = await Supabase.instance.client.auth.signUp(
-          email: email,
-          password: password,
-          emailRedirectTo: 'io.courtswiss://login',
-        );
-
-        if (!mounted) return;
-
-        // Always navigate to pending screen when no session is returned.
-        // This covers both new accounts (confirmation needed) and
-        // existing accounts (Supabase doesn't send email but we show
-        // the same UX to prevent email enumeration).
-        navigateToPending = res.session == null;
+      } catch (e) {
+        // Even on network errors we show the "pending" UI to avoid leaking
+        // whether the request went through — anti-enumeration.
+        debugPrint('lineup-signup invoke failed: $e');
       }
 
-      if (navigateToPending) {
-        // Reset loading before navigating to the pending screen
-        setState(() => _regLoading = false);
+      if (!mounted) return;
 
-        final returnedEmail = await Navigator.of(context).push<String>(
-          MaterialPageRoute(
-            builder: (_) => EmailVerificationPendingScreen(email: email, password: password),
-          ),
-        );
+      // Always navigate to the pending screen. The edge function replies
+      // identically for new, pending and already-confirmed accounts, so this
+      // UX also prevents email-enumeration.
+      setState(() => _regLoading = false);
 
-        // If user tapped "Already have an account? Log in",
-        // switch to login tab with the email pre-filled.
-        if (returnedEmail != null && mounted) {
-          _loginEmailCtrl.text = returnedEmail;
-          _tabCtrl.animateTo(0);
-          setState(() {});
-        }
-      } else if (widget.showClose && Navigator.canPop(context)) {
-        // Auto-confirmed → pop back to previous screen.
-        Navigator.of(context).pop();
-        return;
+      final returnedEmail = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => EmailVerificationPendingScreen(email: email, password: password),
+        ),
+      );
+
+      // If user tapped "Already have an account? Log in", switch to login tab
+      // with the email pre-filled.
+      if (returnedEmail != null && mounted) {
+        _loginEmailCtrl.text = returnedEmail;
+        _tabCtrl.animateTo(0);
+        setState(() {});
       }
-      // else: auto-confirmed → AuthGate reacts to new session
     } on AuthException catch (e) {
       if (!mounted) return;
       final msg = _mapAuthError(e);

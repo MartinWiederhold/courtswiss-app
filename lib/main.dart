@@ -73,6 +73,23 @@ Future<void> main() async {
   // is opened without an existing session (see AuthGate._handleInviteAnon).
   debugPrint('[main] APP_START userId=${Supabase.instance.client.auth.currentUser?.id}');
 
+  // Sessions persisted from a different Supabase project (e.g. the old
+  // weuqodbgsarywmhyafhg ref that was later deleted) will have JWTs the
+  // current project cannot verify. Without this guard the app would show
+  // the logged-in UI, then every call would 401 silently. Validate the
+  // restored session with a cheap getUser() call and sign out on failure.
+  final restored = Supabase.instance.client.auth.currentSession;
+  if (restored != null) {
+    try {
+      await Supabase.instance.client.auth.getUser();
+    } catch (e) {
+      debugPrint('[main] Stale session detected → signOut: $e');
+      try {
+        await Supabase.instance.client.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {}
+    }
+  }
+
   await DeepLinkService.instance.init();
 
   // Initialise local push notifications (degrades gracefully)

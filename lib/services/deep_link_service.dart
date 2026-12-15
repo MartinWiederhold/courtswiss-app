@@ -53,6 +53,17 @@ class DeepLinkService {
   String? get pendingRecoveryTokenHash => _pendingRecoveryTokenHash;
   void clearPendingRecovery() => _pendingRecoveryTokenHash = null;
 
+  // ── Signup confirmation (LineUp signup mail) ──────────────
+  // Our LineUp signup mail links to:
+  //   https://courtswiss.netlify.app/confirm?token_hash=XYZ&type=signup
+  // AuthGate consumes it via verifyOTP(signup, tokenHash) — same pattern as
+  // recovery, same reason: no GoTrue redirect / no Onewell fallback.
+  final _signupController = StreamController<String>.broadcast();
+  Stream<String> get onSignupTokenHash => _signupController.stream;
+  String? _pendingSignupTokenHash;
+  String? get pendingSignupTokenHash => _pendingSignupTokenHash;
+  void clearPendingSignup() => _pendingSignupTokenHash = null;
+
   StreamSubscription<Uri>? _sub;
 
   /// Initialize: check initial link + listen for future links
@@ -81,15 +92,31 @@ class DeepLinkService {
     // Verified HTTPS link:  https://courtswiss.netlify.app/reset-password?token_hash=...&type=recovery
     // Custom-scheme fallback: io.courtswiss://reset-password?token_hash=...&type=recovery
     final th = uri.queryParameters['token_hash'];
+    final linkType = uri.queryParameters['type'];
     final isResetTarget = uri.host == 'reset-password' ||
         (uri.host == 'courtswiss.netlify.app' &&
             uri.path.startsWith('/reset-password'));
     if (isResetTarget &&
-        uri.queryParameters['type'] == 'recovery' &&
+        linkType == 'recovery' &&
         th != null && th.isNotEmpty) {
       debugPrint('DeepLinkService: password-recovery link received');
       _pendingRecoveryTokenHash = th;
       _recoveryController.add(th);
+      return;
+    }
+
+    // ── Signup confirmation (LineUp signup mail) ─────────
+    // Verified HTTPS link:  https://courtswiss.netlify.app/confirm?token_hash=...&type=signup
+    // Custom-scheme fallback: io.courtswiss://confirm?token_hash=...&type=signup
+    final isConfirmTarget = uri.host == 'confirm' ||
+        (uri.host == 'courtswiss.netlify.app' &&
+            uri.path.startsWith('/confirm'));
+    if (isConfirmTarget &&
+        linkType == 'signup' &&
+        th != null && th.isNotEmpty) {
+      debugPrint('DeepLinkService: signup-confirmation link received');
+      _pendingSignupTokenHash = th;
+      _signupController.add(th);
       return;
     }
 
@@ -116,5 +143,6 @@ class DeepLinkService {
     _sub?.cancel();
     _tokenController.close();
     _recoveryController.close();
+    _signupController.close();
   }
 }

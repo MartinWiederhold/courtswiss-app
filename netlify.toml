@@ -37,6 +37,21 @@
   status = 200
   force = true
 
+# ── /confirm → passive LineUp fallback page for signup-confirmation mails
+#    (same pattern as /reset-password). The page NEVER consumes the token —
+#    only the app's verifyOTP(signup) call does. ──
+[[redirects]]
+  from = "/confirm"
+  to = "/confirm.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/confirm/"
+  to = "/confirm.html"
+  status = 200
+  force = true
+
 # ── SPA fallback for React Router (MUST be last) ──
 # Note: Netlify serves existing static files BEFORE this fallback,
 # so /app/, /app/view/, /lineup.apk, /.well-known/* etc. work automatically.
