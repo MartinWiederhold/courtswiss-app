@@ -1,42 +1,102 @@
--- LineUp (swisscourt) — courtswiss-only, additive.
--- Behebt das "Verbindungsproblem" im Spiele-Tab in TestFlight 1.5.3(6):
--- PostgREST meldete PGRST200 ("Could not find a relationship between
--- 'cs_matches' and 'cs_teams'"), weil courtswiss.cs_matches zwar eine
--- team_id-Spalte vom gleichen uuid-Typ hat wie courtswiss.cs_teams.id,
--- aber KEINE Foreign-Key-Constraint. Dadurch konnte das App-Embed
--- `cs_matches.select('*, cs_teams!inner(name)')` nicht aufgelöst werden
--- und MatchService.listAllMyMatches warf PostgrestException → UI-Fehler.
+-- LineUp (swisscourt) — courtswiss-only FK-Nachrüstung, additiv.
 --
--- Pre-Check: ein SELECT auf courtswiss.cs_matches LEFT JOIN cs_teams
--- auf team_id ergab 0 Orphans — die FK kann verlustfrei angelegt werden.
--- ON DELETE CASCADE spiegelt das App-Verhalten: Team weg → Spiele weg.
+-- In kahdb fehlen im Schema `courtswiss` nahezu ALLE Foreign-Keys der
+-- `cs_*`-Tabellen (empirisch geprüft: nur mein nachträglich gesetzter
+-- `cs_matches.team_id → cs_teams(id)` existierte). Ohne FK scheitern
+-- PostgREST-Embeds mit PGRST200 und die App zeigt „Verbindungsproblem".
+--
+-- Herkunft der ON DELETE-Regeln:
+-- - sql/cs_events_patch.sql          → events/event_reads CASCADE
+-- - sql/cs_dinner_rsvps_patch.sql    → dinner_rsvps CASCADE
+-- - sql/cs_expenses_patch.sql        → expenses/shares CASCADE
+-- - sql/cs_notifications_bridge_*    → notifications SET NULL
+-- - sql/cs_push_pipeline_patch.sql   → event_deliveries CASCADE
+-- - sql/cs_trigger_resilience_fix    → lineup_events CASCADE
+-- - Rest (team_members/_players/_invites, _carpool_*, match_lineup*,
+--   match_availability/_roster/_settings, notification_prefs,
+--   team_member_counters, sub_requests.team_id) aus App-Code-
+--   Semantik (ON DELETE CASCADE wenn Kind ohne Elternteil sinnlos).
+-- - cs_match_lineup_slots.player_slot_id → cs_team_players(id) ON
+--   DELETE SET NULL, damit das Löschen eines Spieler-Slots einen
+--   Aufstellungs-Slot NICHT kollabieren lässt (App-Code kennt bereits
+--   player_slot_id = NULL).
+--
+-- Jede FK wird nur gesetzt, wenn pre-check 0 Orphans ergab (siehe
+-- Migrations-Protokoll).  Nicht enthalten, weil Orphans existieren
+-- (vom Nutzer zu entscheiden; keine automatischen DELETEs):
+--   - cs_sub_requests.match_id → cs_matches(id)  (1 Orphan)
+--   - cs_carpool_offers.match_id → cs_matches(id) (4 Orphans)
+--   - cs_carpool_offers.team_id  → cs_teams(id)   (4 Orphans)
+--
+-- Nicht enthalten, weil projektübergreifend (auth-Schema, geteilt mit
+-- Onewell u. a.): sämtliche `*_user_id`/`created_by`/`paid_by_user_id`/
+-- `recipient_user_id`/`requested_user_id`/`substitute_user_id` → auth.users.
+-- Diese müssten `ON DELETE CASCADE`/`SET NULL` tragen, sonst blockiert
+-- ein Kontolösch-Vorgang in einer anderen App. Entscheidung + Setzen
+-- über den Nutzer, nicht hier.
 
 begin;
 
 do $$
+declare
+  stmts text[] := array[
+    -- Priorität 1 (von App-Embeds direkt benötigt)
+    'alter table courtswiss.cs_matches add constraint cs_matches_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_carpool_passengers add constraint cs_carpool_passengers_offer_id_fkey foreign key (offer_id) references courtswiss.cs_carpool_offers(id) on delete cascade',
+    'alter table courtswiss.cs_event_reads add constraint cs_event_reads_event_id_fkey foreign key (event_id) references courtswiss.cs_events(id) on delete cascade',
+    'alter table courtswiss.cs_expense_shares add constraint cs_expense_shares_expense_id_fkey foreign key (expense_id) references courtswiss.cs_expenses(id) on delete cascade',
+
+    -- Priorität 2 (aus sql/*.sql + App-Semantik)
+    'alter table courtswiss.cs_events add constraint cs_events_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_events add constraint cs_events_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_event_deliveries add constraint cs_event_deliveries_event_id_fkey foreign key (event_id) references courtswiss.cs_events(id) on delete cascade',
+    'alter table courtswiss.cs_dinner_rsvps add constraint cs_dinner_rsvps_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_expenses add constraint cs_expenses_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_expenses add constraint cs_expenses_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_sub_requests add constraint cs_sub_requests_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_notifications add constraint cs_notifications_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete set null',
+    'alter table courtswiss.cs_notifications add constraint cs_notifications_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete set null',
+    'alter table courtswiss.cs_lineup_events add constraint cs_lineup_events_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_lineup_events add constraint cs_lineup_events_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_match_availability add constraint cs_match_availability_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_match_lineup_slots add constraint cs_match_lineup_slots_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_match_lineup_slots add constraint cs_match_lineup_slots_player_slot_id_fkey foreign key (player_slot_id) references courtswiss.cs_team_players(id) on delete set null',
+    'alter table courtswiss.cs_match_lineups add constraint cs_match_lineups_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_match_lineups add constraint cs_match_lineups_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_match_roster add constraint cs_match_roster_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_match_settings add constraint cs_match_settings_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_team_members add constraint cs_team_members_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_team_players add constraint cs_team_players_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_team_invites add constraint cs_team_invites_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_team_member_counters add constraint cs_team_member_counters_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_notification_prefs add constraint cs_notification_prefs_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade'
+  ];
+  s text;
+  cname text;
 begin
-  if not exists (
-    select 1 from information_schema.table_constraints
-    where table_schema = 'courtswiss'
-      and table_name   = 'cs_matches'
-      and constraint_name = 'cs_matches_team_id_fkey'
-  ) then
-    execute 'alter table courtswiss.cs_matches
-             add constraint cs_matches_team_id_fkey
-             foreign key (team_id)
-             references courtswiss.cs_teams(id)
-             on delete cascade';
-  end if;
+  foreach s in array stmts loop
+    cname := split_part(split_part(s, 'add constraint ', 2), ' foreign key', 1);
+    if not exists (
+      select 1 from pg_constraint where conname = cname and contype = 'f'
+    ) then
+      begin
+        execute s;
+      exception when duplicate_object then null;
+      end;
+    end if;
+  end loop;
 end $$;
 
--- Verifikation (sollte genau 1 Row liefern)
-select conname, pg_get_constraintdef(oid) as def
+-- Verifikation
+select conrelid::regclass::text as tbl, conname, pg_get_constraintdef(oid) as def
 from pg_constraint
-where conrelid = 'courtswiss.cs_matches'::regclass
-  and contype = 'f';
+where contype = 'f'
+  and connamespace = 'courtswiss'::regnamespace
+  and conname like 'cs_%'
+order by tbl, conname;
 
 commit;
 
--- PostgREST-Schema-Cache neu laden, sonst greift der FK erst nach dem
--- nächsten reconnect.
+-- PostgREST-Schema-Cache neu laden, damit die neuen FKs sofort im
+-- Embed-Resolver sichtbar sind.
 notify pgrst, 'reload schema';
