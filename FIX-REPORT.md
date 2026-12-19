@@ -113,6 +113,48 @@ Biometrie-Login (`lib/services/biometric_service.dart`) nutzt bereits `FlutterSe
 3. **Optional** — `migration/lineup_signup_backend.sql` in kahdb einspielen (per SQL-Editor oder Management API, in einer `BEGIN/COMMIT`-Transaktion). Legt eine eigene `cs_signup_throttle` + `cs_signup_allow` an; die `lineup-signup`-Funktion erkennt das automatisch und nutzt statt dem In-Memory-Limit ein durables Fenster. Das In-Memory-Limit reicht für das erwartete Volumen; die Datei ist additiv (`IF NOT EXISTS`, nur in `courtswiss`). *(Die Automation wurde vom Sandbox-Hook geblockt — bewusste Vorsicht gegenüber weiteren DDL-Änderungen in dem geteilten Projekt. Deshalb als SQL-Datei zurückgegeben.)*
 4. **IPA mit Transporter hochladen** (siehe Abschnitt 4).
 
+## 3b. FK-Nachrüstung courtswiss (TestFlight 1.5.3(6) Spiele-Tab-Fix + Folgearbeit)
+
+### 3b.1 Root cause
+TestFlight 1.5.3(6): Nach Registrierung+Bestätigung war der Nutzer eingeloggt, der Tab „Spiele" zeigte aber „Verbindungsproblem". Diagnose als echter Nutzer (`/auth/v1/token?grant_type=password` + `Accept-Profile: courtswiss`, anon-Key — **kein** service_role):
+
+- Q1 `cs_team_members` → HTTP 200.
+- Q2 `cs_matches?select=*,cs_teams!inner(name)` → **HTTP 400 PGRST200**: „Could not find a relationship between 'cs_matches' and 'cs_teams'".
+
+`information_schema` zeigte: Schema `courtswiss` hatte **nahezu keine** `cs_*`-FKs. PostgREST konnte das App-Embed nicht auflösen, MatchService warf PostgrestException, UI zeigte Fallback-Fehlermeldung.
+
+### 3b.2 Umsetzung (alles courtswiss-only, additive DDL)
+Datei `migration/lineup_matches_fk.sql`, idempotent (`IF NOT EXISTS`). Ergebnis in kahdb:
+
+- **27 FKs in `courtswiss.cs_*` gesetzt.** Pre-Check pro Ziel per LEFT JOIN+COUNT. `ON DELETE`-Regeln aus den `sql/*.sql`-Patch-Dateien übernommen (CASCADE bei den klassischen Elternbeziehungen, SET NULL für `cs_notifications.match_id/team_id`, SET NULL für `cs_match_lineup_slots.player_slot_id`).
+- **5 Orphan-Rows vor dem FK-Add bereinigt** (Backup unter `~/Backups/lineup-orphans-2026-12-19.json`, nicht im Repo): 1 Row in `cs_sub_requests` (match gelöscht), 4 Rows in `cs_carpool_offers` (match+team gelöscht; 0 abhängige Passengers). DELETE per exakter ID in derselben Transaktion wie das FK-Add, Re-Check=0 direkt vor COMMIT, danach `NOTIFY pgrst, 'reload schema'`.
+- Verifikation als Nutzer nach jedem Deploy-Schritt: `cs_matches←cs_teams`, `cs_carpool_offers←cs_carpool_passengers`, `cs_events←cs_event_reads`, `cs_expenses←cs_expense_shares` → alle HTTP 200.
+
+Keine globalen Projekt-Einstellungen angerührt (Site URL, Redirect-Allowlist, SMTP, Exposed schemas). Keine fremden Schemas/Tabellen angefasst.
+
+### 3b.3 Bewusste Entscheidung: KEINE FKs auf `auth.users`
+Spalten wie `cs_*.user_id`, `created_by`, `paid_by_user_id`, `recipient_user_id`, `driver_user_id`, `passenger_user_id`, `requested_user_id`, `substitute_user_id` bleiben **ohne** FK-Verknüpfung auf `auth.users(id)`.
+
+**Grund:** kahdb-Konten werden mit Onewell und weiteren Apps geteilt. Ein FK (auch mit `CASCADE`/`SET NULL`) würde Konto-Löschungen in anderen Apps in courtswiss-Trigger ziehen bzw. im Worst-Case blockieren (siehe `cs_expenses.paid_by_user_id`, in `sql/cs_delete_account.sql` als `RESTRICT` gedacht). Das soll nie passieren.
+
+**Konsequenz:** Nach einer Konto-Löschung in einer anderen App bleiben LineUp-Rows unter Umständen verwaist — bewusst akzeptiert. `cs_delete_account()` räumt für den LineUp-eigenen Lösch-Pfad bereits manuell auf. Die Verknüpfung auf `auth.users` kommt erst mit einem eigenen LineUp-Projekt.
+
+### 3b.4 App-Seite (Flutter, 1.5.3+7)
+Auch wenn der Backend-Fix den Spiele-Tab schon löst, ist die App gegen die nächsten Supabase-/Netz-Fehler gehärtet:
+
+- `lib/services/data_error.dart`: klassifiziert `offline` (Socket/Timeout) vs. `server` (PostgREST/Storage/Function) vs. `auth`, loggt die Original-Supabase-Fehlermeldung im Debug.
+- `lib/services/offline_cache.dart`: JSON-Cache in SharedPreferences unter `cache:<uid>:<key>`, `clearForUser` beim `signedOut`-Event.
+- `lib/services/connectivity_service.dart`: DNS-Heartbeat auf `supabase.co` alle 30 s + Report von erfolgreichen/fehlgeschlagenen Calls. Kein zusätzliches Package.
+- `TeamService.listMyTeamsCached` / `MatchService.listAllMyMatchesCached` / `listMatchesCached`: Cache-Write bei Erfolg, Cache-Read bei Netz-Fehler als Fallback.
+- `TeamsScreen` + `SpieleOverviewScreen`: Banner „Offline – Stand: HH:MM", Vollbild-Fehlerzustand unterscheidet „Verbindungsproblem" (offline) von „Serverfehler" (alles andere). Neue l10n-Keys `serverError`/`serverErrorSubtitle`/`offlineBanner`/`onlineOnly` in DE+EN.
+- Writes (`createMatch`, `setAvailability`, `moveSlot`/`setSlot`/`toggleSlotLock`/`publishLineup`/`generateLineup`, `createTeam`) werfen offline sofort `DataError(offline, 'onlineOnly')`; TeamsScreen-FAB ist offline grau + Snackbar „Nur online möglich".
+- `main.dart`: der stale-session-Check wirft die Session nur noch bei echter `AuthException` weg. Kaltstart ohne Netz mit gültiger Session hängt nicht mehr und meldet den Nutzer nicht ab.
+
+`flutter analyze`: keine neuen Warnings/Errors zum geänderten Code.
+
+### 3b.5 Build (unverändert)
+Version **1.5.3+7**, IPA `~/Projects/swisscourt/build/ios/ipa/Lineup.ipa` (24.0 MB). Verifiziert: `.env` → `https://kahdbtieizpenqxaysqf.supabase.co`, `CFBundleIdentifier=ch.onewell.lineup`, `CFBundleDisplayName=Lineup`, `aps-environment=production`, `applinks:courtswiss.netlify.app`, kein sichtbares „Onewell" in Assets/Binary. Backend-Fix wirkt auf dem bestehenden Build sofort; **kein neuer Build nötig**.
+
 ## 4. Testliste (Nutzer, am echten iPhone nach TestFlight-Install)
 
 - **Alte Session (vom gelöschten Projekt)** sollte beim Start automatisch verworfen werden → Login-Screen erscheint, kein „Offline"-Zustand.

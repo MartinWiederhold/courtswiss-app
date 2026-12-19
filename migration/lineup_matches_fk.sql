@@ -22,18 +22,22 @@
 --   player_slot_id = NULL).
 --
 -- Jede FK wird nur gesetzt, wenn pre-check 0 Orphans ergab (siehe
--- Migrations-Protokoll).  Nicht enthalten, weil Orphans existieren
--- (vom Nutzer zu entscheiden; keine automatischen DELETEs):
---   - cs_sub_requests.match_id → cs_matches(id)  (1 Orphan)
---   - cs_carpool_offers.match_id → cs_matches(id) (4 Orphans)
---   - cs_carpool_offers.team_id  → cs_teams(id)   (4 Orphans)
+-- Migrations-Protokoll).  Die 3 Fälle mit ursprünglich Orphan-Rows
+-- (cs_sub_requests.match_id: 1 Row; cs_carpool_offers.match_id/team_id:
+-- 4 Rows) sind inzwischen gelöst: Backup unter
+-- ~/Backups/lineup-orphans-2026-12-19.json, Rows per exakter ID in einer
+-- Transaktion gelöscht, Re-Check=0, danach FKs ergänzt. Jetzt alle drei
+-- hier mit aufgenommen; der IF-NOT-EXISTS-Guard macht die Migration
+-- auf jedem Projekt-Stand idempotent.
 --
 -- Nicht enthalten, weil projektübergreifend (auth-Schema, geteilt mit
 -- Onewell u. a.): sämtliche `*_user_id`/`created_by`/`paid_by_user_id`/
 -- `recipient_user_id`/`requested_user_id`/`substitute_user_id` → auth.users.
--- Diese müssten `ON DELETE CASCADE`/`SET NULL` tragen, sonst blockiert
--- ein Kontolösch-Vorgang in einer anderen App. Entscheidung + Setzen
--- über den Nutzer, nicht hier.
+-- Bewusste Entscheidung vom 2026-12-19: KEINE FK-Verknüpfungen auf
+-- auth.users anlegen. Konto-Löschungen in anderen Apps sollen nie in
+-- courtswiss-Triggern landen oder blockieren. Verwaiste LineUp-Rows nach
+-- fremder Kontolöschung sind akzeptiert; die Verknüpfung kommt ggf. mit
+-- einem eigenen LineUp-Projekt.
 
 begin;
 
@@ -54,6 +58,9 @@ declare
     'alter table courtswiss.cs_expenses add constraint cs_expenses_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
     'alter table courtswiss.cs_expenses add constraint cs_expenses_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
     'alter table courtswiss.cs_sub_requests add constraint cs_sub_requests_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
+    'alter table courtswiss.cs_sub_requests add constraint cs_sub_requests_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_carpool_offers add constraint cs_carpool_offers_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
+    'alter table courtswiss.cs_carpool_offers add constraint cs_carpool_offers_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete cascade',
     'alter table courtswiss.cs_notifications add constraint cs_notifications_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete set null',
     'alter table courtswiss.cs_notifications add constraint cs_notifications_team_id_fkey foreign key (team_id) references courtswiss.cs_teams(id) on delete set null',
     'alter table courtswiss.cs_lineup_events add constraint cs_lineup_events_match_id_fkey foreign key (match_id) references courtswiss.cs_matches(id) on delete cascade',
