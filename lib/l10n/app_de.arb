@@ -77,6 +77,10 @@
   "sharedTeams": "Geteilte Teams",
   "connectionError": "Verbindungsproblem",
   "dataLoadError": "Daten konnten nicht geladen werden.",
+  "serverError": "Serverfehler",
+  "serverErrorSubtitle": "Beim Laden ist ein Fehler aufgetreten. Bitte später nochmal versuchen.",
+  "offlineBanner": "Offline – Stand",
+  "onlineOnly": "Nur online möglich",
   "tryAgain": "Nochmal versuchen",
   "season": "Saison {year}",
   "@season": {

@@ -389,6 +389,30 @@ abstract class AppLocalizations {
   /// **'Daten konnten nicht geladen werden.'**
   String get dataLoadError;
 
+  /// No description provided for @serverError.
+  ///
+  /// In de, this message translates to:
+  /// **'Serverfehler'**
+  String get serverError;
+
+  /// No description provided for @serverErrorSubtitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Beim Laden ist ein Fehler aufgetreten. Bitte später nochmal versuchen.'**
+  String get serverErrorSubtitle;
+
+  /// No description provided for @offlineBanner.
+  ///
+  /// In de, this message translates to:
+  /// **'Offline – Stand'**
+  String get offlineBanner;
+
+  /// No description provided for @onlineOnly.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur online möglich'**
+  String get onlineOnly;
+
   /// No description provided for @tryAgain.
   ///
   /// In de, this message translates to:

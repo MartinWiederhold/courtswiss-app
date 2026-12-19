@@ -174,6 +174,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get dataLoadError => 'Daten konnten nicht geladen werden.';
 
   @override
+  String get serverError => 'Serverfehler';
+
+  @override
+  String get serverErrorSubtitle =>
+      'Beim Laden ist ein Fehler aufgetreten. Bitte später nochmal versuchen.';
+
+  @override
+  String get offlineBanner => 'Offline – Stand';
+
+  @override
+  String get onlineOnly => 'Nur online möglich';
+
+  @override
   String get tryAgain => 'Nochmal versuchen';
 
   @override

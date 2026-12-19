@@ -170,6 +170,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataLoadError => 'Data could not be loaded.';
 
   @override
+  String get serverError => 'Server error';
+
+  @override
+  String get serverErrorSubtitle =>
+      'Something went wrong while loading. Please try again later.';
+
+  @override
+  String get offlineBanner => 'Offline – saved at';
+
+  @override
+  String get onlineOnly => 'Only available online';
+
+  @override
   String get tryAgain => 'Try again';
 
   @override

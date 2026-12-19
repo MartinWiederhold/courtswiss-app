@@ -1,8 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'connectivity_service.dart';
+import 'data_error.dart';
+import 'offline_cache.dart';
+
 class TeamService {
   static final _supabase = Supabase.instance.client;
+
+  static const _cacheKey = 'teams';
 
   /// Fires whenever a team is deleted (or otherwise structurally changed).
   /// Other screens (e.g. SpieleOverviewScreen) can listen to this to
@@ -26,7 +32,11 @@ class TeamService {
 
     final memberList = List<Map<String, dynamic>>.from(memberships as List);
     final teamIds = memberList.map((m) => m['team_id'] as String).toList();
-    if (teamIds.isEmpty) return [];
+    if (teamIds.isEmpty) {
+      await OfflineCache.write(user.id, _cacheKey, const <Map<String, dynamic>>[]);
+      ConnectivityService.instance.reportOnline();
+      return [];
+    }
 
     // Build role lookup: teamId → role
     final roleMap = <String, String>{};
@@ -41,7 +51,7 @@ class TeamService {
         .order('created_at', ascending: false);
 
     final uid = user.id;
-    return (teams as List).cast<Map<String, dynamic>>().map((t) {
+    final enriched = (teams as List).cast<Map<String, dynamic>>().map((t) {
       final teamId = t['id'] as String;
       final createdBy = t['created_by'] as String?;
       final role = roleMap[teamId] ?? 'member';
@@ -49,6 +59,37 @@ class TeamService {
       final isOwner = role == 'captain' || createdBy == uid;
       return {...t, 'my_role': role, 'is_owner': isOwner};
     }).toList();
+
+    await OfflineCache.write(uid, _cacheKey, enriched);
+    ConnectivityService.instance.reportOnline();
+    return enriched;
+  }
+
+  /// Variante von [listMyTeams] mit Offline-Fallback. Bei Netzfehler wird
+  /// die letzte erfolgreich geladene Liste aus [OfflineCache] zurückgegeben
+  /// und [LoadResult.fromCache]=true gesetzt, damit der UI den
+  /// "Offline – Stand: …"-Banner zeigen kann.
+  static Future<LoadResult<List<Map<String, dynamic>>>> listMyTeamsCached() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) return LoadResult.fresh(const <Map<String, dynamic>>[]);
+
+    try {
+      final fresh = await listMyTeams();
+      return LoadResult.fresh(fresh);
+    } catch (e) {
+      final err = DataError.classify(e, context: 'TeamService.listMyTeams');
+      if (err.kind == DataErrorKind.offline) {
+        ConnectivityService.instance.reportOffline();
+        final cached = await OfflineCache.read(user.id, _cacheKey);
+        if (cached != null) {
+          final list = List<Map<String, dynamic>>.from(
+              (cached.data as List? ?? const []).whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m)));
+          return LoadResult.cached(list, cached.savedAt);
+        }
+      }
+      throw err;
+    }
   }
 
   /// Creates a new team and inserts the current user as captain.
@@ -69,6 +110,9 @@ class TeamService {
     final user = _supabase.auth.currentUser;
     if (user == null) {
       throw Exception('Not logged in (currentUser is null)');
+    }
+    if (!ConnectivityService.instance.isOnline.value) {
+      throw DataError(DataErrorKind.offline, 'onlineOnly');
     }
 
     final payload = {

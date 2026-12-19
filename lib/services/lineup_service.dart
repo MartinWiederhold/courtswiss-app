@@ -1,6 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'connectivity_service.dart';
+import 'data_error.dart';
+
+void _requireOnline() {
+  if (!ConnectivityService.instance.isOnline.value) {
+    throw DataError(DataErrorKind.offline, 'onlineOnly');
+  }
+}
+
 /// Service for the lineup system (cs_match_lineups + cs_match_lineup_slots).
 ///
 /// Key design rule: generate_lineup creates a DRAFT only (no notifications).
@@ -23,6 +32,7 @@ class LineupService {
     int reserves = 3,
     bool includeMaybe = false,
   }) async {
+    _requireOnline();
     final result = await _supabase.rpc(
       'generate_lineup',
       params: {
@@ -98,6 +108,7 @@ class LineupService {
     required String toType,
     required int toPos,
   }) async {
+    _requireOnline();
     final result = await _supabase.rpc(
       'move_lineup_slot',
       params: {
@@ -118,6 +129,7 @@ class LineupService {
     required int position,
     required String playerSlotId,
   }) async {
+    _requireOnline();
     final result = await _supabase.rpc(
       'set_lineup_slot',
       params: {
@@ -138,6 +150,7 @@ class LineupService {
     required String slotId,
     required bool locked,
   }) async {
+    _requireOnline();
     await _supabase
         .from('cs_match_lineup_slots')
         .update({'locked': locked})
@@ -148,6 +161,7 @@ class LineupService {
 
   /// Publish the lineup and notify all team members (via RPC).
   static Future<Map<String, dynamic>> publishLineup(String matchId) async {
+    _requireOnline();
     // ignore: avoid_print
     print(
       'PUBLISH_LINEUP userId=${_supabase.auth.currentUser?.id} matchId=$matchId',
