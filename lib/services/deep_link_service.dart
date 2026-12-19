@@ -41,6 +41,29 @@ class DeepLinkService {
   final _tokenController = StreamController<String>.broadcast();
   Stream<String> get onInviteToken => _tokenController.stream;
 
+  // ── Password recovery (LineUp reset mail) ─────────────────
+  // Our LineUp reset mail links to:
+  //   io.courtswiss://reset-password?token_hash=XYZ&type=recovery
+  // We surface the token_hash; AuthGate consumes it via verifyOTP(recovery)
+  // once it is listening (avoids a cold-start race). No GoTrue redirect is
+  // involved, so this can never fall back to the shared Site URL / onewell.ch.
+  final _recoveryController = StreamController<String>.broadcast();
+  Stream<String> get onRecoveryTokenHash => _recoveryController.stream;
+  String? _pendingRecoveryTokenHash;
+  String? get pendingRecoveryTokenHash => _pendingRecoveryTokenHash;
+  void clearPendingRecovery() => _pendingRecoveryTokenHash = null;
+
+  // ── Signup confirmation (LineUp signup mail) ──────────────
+  // Our LineUp signup mail links to:
+  //   https://courtswiss.netlify.app/confirm?token_hash=XYZ&type=signup
+  // AuthGate consumes it via verifyOTP(signup, tokenHash) — same pattern as
+  // recovery, same reason: no GoTrue redirect / no Onewell fallback.
+  final _signupController = StreamController<String>.broadcast();
+  Stream<String> get onSignupTokenHash => _signupController.stream;
+  String? _pendingSignupTokenHash;
+  String? get pendingSignupTokenHash => _pendingSignupTokenHash;
+  void clearPendingSignup() => _pendingSignupTokenHash = null;
+
   StreamSubscription<Uri>? _sub;
 
   /// Initialize: check initial link + listen for future links
@@ -65,6 +88,38 @@ class DeepLinkService {
   void _handleUri(Uri uri) {
     debugPrint('DeepLinkService: received uri=$uri');
 
+    // ── Password recovery (LineUp reset mail) ─────────────
+    // Verified HTTPS link:  https://courtswiss.netlify.app/reset-password?token_hash=...&type=recovery
+    // Custom-scheme fallback: io.courtswiss://reset-password?token_hash=...&type=recovery
+    final th = uri.queryParameters['token_hash'];
+    final linkType = uri.queryParameters['type'];
+    final isResetTarget = uri.host == 'reset-password' ||
+        (uri.host == 'courtswiss.netlify.app' &&
+            uri.path.startsWith('/reset-password'));
+    if (isResetTarget &&
+        linkType == 'recovery' &&
+        th != null && th.isNotEmpty) {
+      debugPrint('DeepLinkService: password-recovery link received');
+      _pendingRecoveryTokenHash = th;
+      _recoveryController.add(th);
+      return;
+    }
+
+    // ── Signup confirmation (LineUp signup mail) ─────────
+    // Verified HTTPS link:  https://courtswiss.netlify.app/confirm?token_hash=...&type=signup
+    // Custom-scheme fallback: io.courtswiss://confirm?token_hash=...&type=signup
+    final isConfirmTarget = uri.host == 'confirm' ||
+        (uri.host == 'courtswiss.netlify.app' &&
+            uri.path.startsWith('/confirm'));
+    if (isConfirmTarget &&
+        linkType == 'signup' &&
+        th != null && th.isNotEmpty) {
+      debugPrint('DeepLinkService: signup-confirmation link received');
+      _pendingSignupTokenHash = th;
+      _signupController.add(th);
+      return;
+    }
+
     // ── Invite token ──────────────────────────────────────
     // lineup://join?token=XYZ  or  https://lineup.app/join?token=XYZ
     final token = uri.queryParameters['token'];
@@ -87,5 +142,7 @@ class DeepLinkService {
   void dispose() {
     _sub?.cancel();
     _tokenController.close();
+    _recoveryController.close();
+    _signupController.close();
   }
 }

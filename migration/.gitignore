@@ -1,0 +1,11 @@
+# Never commit migration byproducts.
+# out/ holds generated schema DDL + aggregate reports (no secrets, but not for VCS).
+out/
+# Any export/dump artifacts (may contain auth data) must never be committed.
+*.copy
+*.dump
+*.sql.gz
+*.url
+*.csv
+*.pgdump.err
+kahdb_admin.url

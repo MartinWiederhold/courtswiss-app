@@ -39,6 +39,9 @@ class MatchDetailScreen extends StatefulWidget {
 
 class _MatchDetailScreenState extends State<MatchDetailScreen> {
   static final _supabase = Supabase.instance.client;
+  static final _placeholderNameRe = RegExp(r'^Spieler( \d+)?$');
+  static bool _isPlaceholderName(String? s) =>
+      s == null || s.isEmpty || _placeholderNameRe.hasMatch(s);
 
   bool _loading = true;
   List<Map<String, dynamic>> _availability = [];
@@ -135,7 +138,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         .channel('lineup_slots:${widget.matchId}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
-          schema: 'public',
+          schema: 'courtswiss',
           table: 'cs_match_lineup_slots',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
@@ -160,7 +163,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         .channel('availability:${widget.matchId}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
-          schema: 'public',
+          schema: 'courtswiss',
           table: 'cs_match_availability',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
@@ -207,7 +210,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         .channel('lineup_status:${widget.matchId}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
-          schema: 'public',
+          schema: 'courtswiss',
           table: 'cs_match_lineups',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
@@ -255,7 +258,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         .channel('carpool_offers:${widget.matchId}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
-          schema: 'public',
+          schema: 'courtswiss',
           table: 'cs_carpool_offers',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
@@ -273,7 +276,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         .channel('carpool_passengers:${widget.matchId}')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
-          schema: 'public',
+          schema: 'courtswiss',
           table: 'cs_carpool_passengers',
           callback: (_) {
             debugPrint('CARPOOL_RT: passenger change, reloading…');
@@ -566,7 +569,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final profile = _profiles[userId];
     if (profile != null) {
       final name = profile['display_name'] as String? ?? '';
-      if (name.isNotEmpty && name != 'Spieler') {
+      if (!_isPlaceholderName(name)) {
         final parts = name.trim().split(' ');
         if (parts.length >= 2) {
           return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
@@ -577,12 +580,12 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final member = _members.where((m) => m['user_id'] == userId).firstOrNull;
     if (member != null) {
       final nick = member['nickname'] as String?;
-      if (nick != null && nick.isNotEmpty) return nick[0].toUpperCase();
+      if (!_isPlaceholderName(nick)) return nick![0].toUpperCase();
       final embedded = member['cs_app_profiles'];
       if (embedded is Map<String, dynamic>) {
         final dn = embedded['display_name'] as String?;
-        if (dn != null && dn.isNotEmpty && dn != 'Spieler') {
-          return dn[0].toUpperCase();
+        if (!_isPlaceholderName(dn)) {
+          return dn![0].toUpperCase();
         }
       }
     }
@@ -1144,7 +1147,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final embedded = member['cs_app_profiles'];
     if (embedded is Map<String, dynamic>) {
       final name = embedded['display_name'] as String?;
-      if (name != null && name.isNotEmpty && name != 'Spieler') return name;
+      if (!_isPlaceholderName(name)) return name!;
       final email = embedded['email'] as String?;
       if (email != null && email.isNotEmpty) return email;
     }
@@ -1152,7 +1155,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     if (userId != null && _profiles.containsKey(userId)) {
       final p = _profiles[userId]!;
       final n = p['display_name'] as String?;
-      if (n != null && n.isNotEmpty && n != 'Spieler') return n;
+      if (!_isPlaceholderName(n)) return n!;
       final e = p['email'] as String?;
       if (e != null && e.isNotEmpty) return e;
     }
@@ -3824,16 +3827,16 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final profile = _profiles[userId];
     if (profile != null) {
       final dn = profile['display_name'] as String?;
-      if (dn != null && dn.isNotEmpty && dn != 'Spieler') return dn;
+      if (!_isPlaceholderName(dn)) return dn!;
     }
     final member = _members.where((m) => m['user_id'] == userId).firstOrNull;
     if (member != null) {
       final nick = member['nickname'] as String?;
-      if (nick != null && nick.isNotEmpty) return nick;
+      if (!_isPlaceholderName(nick)) return nick!;
       final embedded = member['cs_app_profiles'];
       if (embedded is Map<String, dynamic>) {
         final dn = embedded['display_name'] as String?;
-        if (dn != null && dn.isNotEmpty && dn != 'Spieler') return dn;
+        if (!_isPlaceholderName(dn)) return dn!;
         final email = embedded['email'] as String?;
         if (email != null && email.isNotEmpty) return email.split('@').first;
       }

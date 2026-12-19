@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Team-Einladung | Lineup</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: #fff;
+      color: #1d1d1f;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 24px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    .card {
+      max-width: 480px;
+      width: 100%;
+      padding: 48px 28px 40px;
+      text-align: center;
+      position: relative;
+    }
+    .icon { font-size: 56px; margin-bottom: 24px; line-height: 1; }
+    h1 {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin-bottom: 10px;
+      color: #1d1d1f;
+    }
+    .subtitle {
+      font-size: 17px;
+      color: #86868b;
+      margin-bottom: 40px;
+      line-height: 1.5;
+      font-weight: 400;
+    }
+    .lang-toggle {
+      position: absolute;
+      top: 12px;
+      right: 4px;
+      display: flex;
+      gap: 2px;
+      font-size: 12px;
+      font-weight: 500;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .lang-toggle span {
+      padding: 4px 8px;
+      border-radius: 6px;
+      color: #86868b;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s;
+    }
+    .lang-toggle span:hover { color: #1d1d1f; }
+    .lang-toggle span.active {
+      color: #1d1d1f;
+      background: #f5f5f7;
+    }
+    .section { margin-bottom: 32px; }
+    .section:last-child { margin-bottom: 0; }
+    .section-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #86868b;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 14px;
+    }
+    .separator {
+      height: 1px;
+      background: #e8e8ed;
+      margin: 0 0 32px;
+    }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 16px 20px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      text-decoration: none;
+      text-align: center;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn:active { opacity: 0.7; }
+    .btn svg { flex-shrink: 0; }
+    .btn-primary {
+      background: #1d1d1f;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+    .btn-secondary {
+      background: #f5f5f7;
+      color: #1d1d1f;
+      margin-bottom: 10px;
+    }
+    .btn-secondary svg path { fill: #1d1d1f; }
+
+    /* ── Modal overlay ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 20px;
+      padding: 32px 24px 24px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 24px 48px rgba(0,0,0,0.15);
+      position: relative;
+      text-align: left;
+    }
+    .modal h2 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: none;
+      background: #f5f5f7;
+      color: #86868b;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+    }
+    .modal-close:hover { background: #e8e8ed; }
+    .step {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 18px;
+      align-items: flex-start;
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #1d1d1f;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .step-text {
+      font-size: 15px;
+      line-height: 1.5;
+      color: #1d1d1f;
+      padding-top: 3px;
+    }
+    .modal .btn-primary { margin-top: 8px; margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="lang-toggle" id="langToggle">
+      <span id="langDe" class="active">DE</span>
+      <span id="langEn">EN</span>
+    </div>
+
+    <div class="icon">🎾</div>
+    <h1 data-de="Team-Einladung" data-en="Team Invitation">Team-Einladung</h1>
+    <p class="subtitle" data-de="Du wurdest eingeladen, einem Team&#10;in Lineup beizutreten." data-en="You've been invited to join&#10;a team in Lineup.">Du wurdest eingeladen, einem Team<br>in Lineup beizutreten.</p>
+
+    <div class="section">
+      <p class="section-label">iOS</p>
+      <a class="btn btn-primary" href="https://apps.apple.com/ch/app/lineup/id6759263599" target="_blank" rel="noopener noreferrer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+        <span data-de="Lineup installieren" data-en="Install Lineup">Lineup installieren</span>
+      </a>
+      <a class="btn btn-secondary" id="openIos" href="#">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="#1d1d1f"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+        <span data-de="Einladung öffnen" data-en="Open Invitation">Einladung öffnen</span>
+      </a>
+    </div>
+
+    <div class="separator"></div>
+
+    <div class="section">
+      <p class="section-label">Android</p>
+      <button class="btn btn-primary" id="apkBtn" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><path d="M6 18c0 .55.45 1 1 1h1v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h2v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.55 0 1-.45 1-1V7H6v11zM3.5 7C2.67 7 2 7.67 2 8.5v7c0 .83.67 1.5 1.5 1.5S5 16.33 5 15.5v-7C5 7.67 4.33 7 3.5 7zm17 0c-.83 0-1.5.67-1.5 1.5v7c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-4.97-5.84l1.3-1.3c.2-.2.2-.51 0-.71-.2-.2-.51-.2-.71 0l-1.48 1.48C13.85.55 12.95.25 12 .25c-.95 0-1.85.3-2.64.88L7.88.65c-.2-.2-.51-.2-.71 0-.2.2-.2.51 0 .71l1.3 1.3C7.17 3.6 6.2 5.21 6.2 7h11.6c0-1.79-.97-3.4-2.27-4.34zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg>
+        <span data-de="APK installieren" data-en="Install APK">APK installieren</span>
+      </button>
+      <a class="btn btn-secondary" id="openAndroid" href="#">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="#1d1d1f"><path d="M6 18c0 .55.45 1 1 1h1v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h2v3.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5V19h1c.55 0 1-.45 1-1V7H6v11zM3.5 7C2.67 7 2 7.67 2 8.5v7c0 .83.67 1.5 1.5 1.5S5 16.33 5 15.5v-7C5 7.67 4.33 7 3.5 7zm17 0c-.83 0-1.5.67-1.5 1.5v7c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-4.97-5.84l1.3-1.3c.2-.2.2-.51 0-.71-.2-.2-.51-.2-.71 0l-1.48 1.48C13.85.55 12.95.25 12 .25c-.95 0-1.85.3-2.64.88L7.88.65c-.2-.2-.51-.2-.71 0-.2.2-.2.51 0 .71l1.3 1.3C7.17 3.6 6.2 5.21 6.2 7h11.6c0-1.79-.97-3.4-2.27-4.34zM10 5H9V4h1v1zm5 0h-1V4h1v1z"/></svg>
+        <span data-de="Einladung öffnen" data-en="Open Invitation">Einladung öffnen</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- APK Install Guide Modal -->
+  <div class="modal-overlay" id="apkModal">
+    <div class="modal">
+      <button class="modal-close" id="modalClose" type="button">&times;</button>
+      <h2 data-de="APK Installation" data-en="APK Installation">APK Installation</h2>
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-text" data-de="Nach dem Download öffne die APK-Datei in deinen Downloads." data-en="After downloading, open the APK file from your Downloads.">Nach dem Download öffne die APK-Datei in deinen Downloads.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-text" data-de="Android zeigt eine Sicherheitswarnung an – tippe auf «Einstellungen» und erlaube die Installation aus dieser Quelle." data-en="Android will show a security warning – tap 'Settings' and allow installation from this source.">Android zeigt eine Sicherheitswarnung an – tippe auf «Einstellungen» und erlaube die Installation aus dieser Quelle.</div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-text" data-de="Google Play Protect zeigt ggf. eine weitere Warnung – tippe auf «Weitere Details» und dann «Trotzdem installieren»." data-en="Google Play Protect may show another warning – tap 'More details' then 'Install anyway'.">Google Play Protect zeigt ggf. eine weitere Warnung – tippe auf «Weitere Details» und dann «Trotzdem installieren».</div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-text" data-de="Die App wird installiert und du kannst sie öffnen." data-en="The app will be installed and you can open it.">Die App wird installiert und du kannst sie öffnen.</div>
+      </div>
+
+      <a class="btn btn-primary" href="/lineup.apk" id="modalDownload">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+        <span data-de="Verstanden – APK herunterladen" data-en="Got it – Download APK">Verstanden – APK herunterladen</span>
+      </a>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var token = new URLSearchParams(location.search).get("token") || "";
+      var deepLink = "lineup://join?token=" + encodeURIComponent(token);
+      document.getElementById("openIos").href = deepLink;
+      document.getElementById("openAndroid").href = deepLink;
+
+      // Modal
+      var modal = document.getElementById("apkModal");
+      document.getElementById("apkBtn").addEventListener("click", function () {
+        modal.classList.add("show");
+      });
+      document.getElementById("modalClose").addEventListener("click", function () {
+        modal.classList.remove("show");
+      });
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) modal.classList.remove("show");
+      });
+
+      // Language
+      var lang = localStorage.getItem("lineup_lang") || "de";
+      var els = document.querySelectorAll("[data-de]");
+      var btnDe = document.getElementById("langDe");
+      var btnEn = document.getElementById("langEn");
+
+      function setLang(l) {
+        lang = l;
+        localStorage.setItem("lineup_lang", l);
+        document.documentElement.lang = l;
+        btnDe.classList.toggle("active", l === "de");
+        btnEn.classList.toggle("active", l === "en");
+        for (var i = 0; i < els.length; i++) {
+          var text = els[i].getAttribute("data-" + l);
+          if (text) els[i].innerHTML = text;
+        }
+      }
+
+      btnDe.addEventListener("click", function () { setLang("de"); });
+      btnEn.addEventListener("click", function () { setLang("en"); });
+
+      if (lang !== "de") setLang(lang);
+    })();
+  </script>
+</body>
+</html>

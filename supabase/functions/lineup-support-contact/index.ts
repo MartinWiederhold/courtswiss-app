@@ -119,12 +119,16 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(400, { ok: false, error: "validation_error" });
   }
 
-  const sendGridApiKey = Deno.env.get("SENDGRID_API_KEY");
-  const fromEmail = Deno.env.get("SENDGRID_FROM_EMAIL");
-  const toEmail = Deno.env.get("SUPPORT_TO_EMAIL") ?? "info@onewell.ch";
+  // LineUp-owned secrets only — the shared project also has a generic
+  // SENDGRID_API_KEY that belongs to Onewell; we must NOT reuse it.
+  const sendGridApiKey = Deno.env.get("LINEUP_SENDGRID_API_KEY");
+  const fromEmail =
+    Deno.env.get("LINEUP_SENDGRID_FROM_EMAIL") ?? "wiederhold.martin@web.de";
+  const toEmail =
+    Deno.env.get("LINEUP_SUPPORT_TO_EMAIL") ?? "wiederhold.martin@web.de";
 
-  if (!sendGridApiKey || !fromEmail) {
-    console.error("[support-contact] failed", {
+  if (!sendGridApiKey) {
+    console.error("[lineup-support-contact] failed", {
       category,
       status: "missing_secrets",
       messageLength,
@@ -173,7 +177,7 @@ Deno.serve(async (req: Request) => {
     });
 
     if (!sendResp.ok) {
-      console.error("[support-contact] failed", {
+      console.error("[lineup-support-contact] failed", {
         category,
         status: sendResp.status,
         messageLength,
@@ -181,14 +185,14 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(500, { ok: false, error: "send_failed" });
     }
 
-    console.log("[support-contact] ok", {
+    console.log("[lineup-support-contact] ok", {
       category,
       hasEmail,
       messageLength,
     });
     return jsonResponse(200, { ok: true });
   } catch (e) {
-    console.error("[support-contact] failed", {
+    console.error("[lineup-support-contact] failed", {
       category,
       status: "request_error",
       messageLength,

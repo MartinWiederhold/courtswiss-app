@@ -14,7 +14,6 @@ import '../l10n/app_localizations.dart';
 import '../services/profile_service.dart';
 import '../services/identity_link_service.dart';
 import '../services/invite_service.dart';
-import '../services/member_service.dart';
 import '../services/deep_link_service.dart';
 import '../services/notification_service.dart';
 import '../services/push_service.dart';
@@ -25,6 +24,7 @@ import '../screens/auth_screen.dart';
 import '../screens/main_tab_screen.dart';
 import '../screens/team_detail_screen.dart';
 import '../screens/claim_screen.dart';
+import '../screens/self_registration_screen.dart';
 import '../screens/reset_password_screen.dart';
 
 class AuthGate extends StatefulWidget {
@@ -37,22 +37,99 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   StreamSubscription<String>? _inviteSub;
   StreamSubscription<AuthState>? _authEventSub;
+  StreamSubscription<String>? _recoverySub;
+  StreamSubscription<String>? _signupSub;
 
   /// True while we're creating an on-demand anon session for an invite.
   bool _creatingAnonForInvite = false;
+
+  /// Guard so the "Neues Passwort" screen is pushed exactly once per recovery.
+  bool _resetShown = false;
 
   @override
   void initState() {
     super.initState();
     _listenForInviteWithoutSession();
     _listenForAuthEvents();
+    _listenForPasswordRecovery();
+    _listenForSignupConfirmation();
   }
 
   @override
   void dispose() {
     _inviteSub?.cancel();
     _authEventSub?.cancel();
+    _recoverySub?.cancel();
+    _signupSub?.cancel();
     super.dispose();
+  }
+
+  /// Consume password-recovery deep links from the LineUp reset mail.
+  ///
+  /// The mail links to `io.courtswiss://reset-password?token_hash=…&type=recovery`.
+  /// DeepLinkService surfaces the token_hash here; we exchange it via
+  /// `verifyOTP(recovery)`, which establishes the recovery session and makes
+  /// gotrue emit [AuthChangeEvent.passwordRecovery] — handled above to push the
+  /// ResetPasswordScreen. Running verifyOTP only once we are listening avoids a
+  /// cold-start race; a token_hash that arrived before this widget mounted is
+  /// picked up from the pending slot.
+  void _listenForPasswordRecovery() {
+    _recoverySub =
+        DeepLinkService.instance.onRecoveryTokenHash.listen(_consumeRecovery);
+    final pending = DeepLinkService.instance.pendingRecoveryTokenHash;
+    if (pending != null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _consumeRecovery(pending));
+    }
+  }
+
+  Future<void> _consumeRecovery(String tokenHash) async {
+    DeepLinkService.instance.clearPendingRecovery();
+    try {
+      await Supabase.instance.client.auth
+          .verifyOTP(type: OtpType.recovery, tokenHash: tokenHash);
+      // Success → gotrue emits passwordRecovery → _listenForAuthEvents pushes
+      // the ResetPasswordScreen.
+    } catch (e) {
+      debugPrint('AuthGate: recovery verifyOTP failed: $e');
+      // ctx is fetched fresh from the global navigator AFTER the await (not a
+      // captured/stale BuildContext), so this is safe.
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) {
+        // ignore: use_build_context_synchronously
+        CsToast.error(ctx, 'Link ungültig oder abgelaufen. Bitte neu anfordern.');
+      }
+    }
+  }
+
+  /// Consume signup-confirmation deep links from the LineUp signup mail.
+  /// Mail link: https://courtswiss.netlify.app/confirm?token_hash=…&type=signup
+  /// verifyOTP(signup) marks the account as confirmed AND establishes a session
+  /// — AuthGate.build then switches to LoggedInScreen automatically.
+  void _listenForSignupConfirmation() {
+    _signupSub =
+        DeepLinkService.instance.onSignupTokenHash.listen(_consumeSignup);
+    final pending = DeepLinkService.instance.pendingSignupTokenHash;
+    if (pending != null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _consumeSignup(pending));
+    }
+  }
+
+  Future<void> _consumeSignup(String tokenHash) async {
+    DeepLinkService.instance.clearPendingSignup();
+    try {
+      await Supabase.instance.client.auth
+          .verifyOTP(type: OtpType.signup, tokenHash: tokenHash);
+      // Success → gotrue emits signedIn → AuthGate rebuilds → LoggedInScreen.
+    } catch (e) {
+      debugPrint('AuthGate: signup verifyOTP failed: $e');
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) {
+        // ignore: use_build_context_synchronously
+        CsToast.error(ctx, 'Link ungültig oder abgelaufen. Bitte neu anfordern.');
+      }
+    }
   }
 
   /// If an invite link arrives and there is NO session, create an anon
@@ -91,10 +168,17 @@ class _AuthGateState extends State<AuthGate> {
         Supabase.instance.client.auth.onAuthStateChange.listen((data) {
       debugPrint('AuthGate: auth event=${data.event}');
       if (data.event == AuthChangeEvent.passwordRecovery) {
-        if (!mounted) return;
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const ResetPasswordScreen()),
-        );
+        if (_resetShown) return;
+        // Push on the root navigator (works for cold- and warm-start deep links
+        // and avoids using a possibly-stale BuildContext across the stream gap).
+        final nav = navigatorKey.currentState;
+        if (nav == null) return;
+        _resetShown = true;
+        nav
+            .push(
+              MaterialPageRoute(builder: (_) => const ResetPasswordScreen()),
+            )
+            .then((_) => _resetShown = false);
       }
     });
   }
@@ -215,13 +299,11 @@ class _LoggedInScreenState extends State<LoggedInScreen> {
     if (_processingInvite) return;
     _processingInvite = true;
 
-    // ignore: avoid_print
-    print('ACCEPT_INVITE token=$token');
+    debugPrint('[AuthGate] ACCEPT_INVITE token=${token.length > 8 ? token.substring(0, 8) : token}…');
     try {
       final result = await InviteService.acceptInvite(token);
-      // ignore: avoid_print
-      print(
-        'ACCEPT_INVITE result teamId=${result.teamId} joined=${result.joined}',
+      debugPrint(
+        '[AuthGate] ACCEPT_INVITE result teamId=${result.teamId} joined=${result.joined}',
       );
       if (!mounted) return;
 
@@ -235,16 +317,24 @@ class _LoggedInScreenState extends State<LoggedInScreen> {
       setState(() => _refreshCounter++);
 
       if (result.joined) {
-        // ── Check if team has player slots → ClaimScreen ──
-        final hasSlots = await TeamPlayerService.hasPlayerSlots(result.teamId);
+        // Check if user already has a claimed player slot (e.g. re-joining)
         final alreadyClaimed = await TeamPlayerService.getMyClaimedPlayer(
           result.teamId,
         );
 
         if (!mounted) return;
 
-        if (hasSlots && alreadyClaimed == null) {
-          // Team has player slots and user hasn't claimed one yet → ClaimScreen
+        if (alreadyClaimed != null) {
+          // User already has a player slot → skip registration
+          _showToast(CsToast.success, 'Willkommen zurück!');
+          _navigateToTeam(result.teamId, null);
+        } else {
+          // ── New flow: Self-Registration Screen ──
+          // Check if team has unclaimed player slots → offer ClaimScreen first
+          final hasUnclaimed = await TeamPlayerService.hasUnclaimedPlayers(
+            result.teamId,
+          );
+
           Map<String, dynamic>? team;
           try {
             team = await Supabase.instance.client
@@ -255,44 +345,73 @@ class _LoggedInScreenState extends State<LoggedInScreen> {
           } catch (_) {}
 
           if (!mounted) return;
+          final teamName = team?['name'] as String? ?? 'Team';
 
-          final claimed = await nav?.push<bool>(
-            MaterialPageRoute(
-              builder: (_) => ClaimScreen(
-                teamId: result.teamId,
-                teamName: team?['name'] ?? 'Team',
+          if (hasUnclaimed) {
+            // Team has unclaimed slots → ClaimScreen (pick existing slot)
+            final claimed = await nav?.push<bool>(
+              MaterialPageRoute(
+                builder: (_) => ClaimScreen(
+                  teamId: result.teamId,
+                  teamName: teamName,
+                ),
               ),
-            ),
-          );
+            );
 
-          if (!mounted) return;
-
-          if (claimed != true) {
-            // User skipped claiming → show mandatory name dialog as fallback
-            final name = await _showMandatoryNameDialog(result.teamId);
             if (!mounted) return;
-            _showToast(CsToast.success, name != null ? 'Willkommen, $name!' : null);
+
+            if (claimed == true) {
+              _showToast(CsToast.success, 'Spieler zugeordnet');
+              _navigateToTeam(result.teamId, team);
+            } else {
+              // User skipped claiming → Self-Registration
+              final registered = await nav?.push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => SelfRegistrationScreen(
+                    teamId: result.teamId,
+                    teamName: teamName,
+                  ),
+                ),
+              );
+
+              if (!mounted) return;
+              if (registered != true) {
+                // Fallback: mandatory name dialog
+                final name = await _showMandatoryNameDialog(result.teamId);
+                if (!mounted) return;
+                _showToast(CsToast.success, name != null ? 'Willkommen, $name!' : null);
+              }
+              _navigateToTeam(result.teamId, team);
+            }
           } else {
-            _showToast(CsToast.success, 'Spieler zugeordnet');
+            // No unclaimed slots → Self-Registration directly
+            final registered = await nav?.push<bool>(
+              MaterialPageRoute(
+                builder: (_) => SelfRegistrationScreen(
+                  teamId: result.teamId,
+                  teamName: teamName,
+                ),
+              ),
+            );
+
+            if (!mounted) return;
+            if (registered != true) {
+              // Fallback: mandatory name dialog
+              final name = await _showMandatoryNameDialog(result.teamId);
+              if (!mounted) return;
+              _showToast(CsToast.success, name != null ? 'Willkommen, $name!' : null);
+            }
+            _navigateToTeam(result.teamId, team);
           }
-
-          // Navigate to TeamDetailScreen
-          _navigateToTeam(result.teamId, team);
-        } else {
-          // No player slots → old flow: mandatory name dialog
-          final name = await _showMandatoryNameDialog(result.teamId);
-          if (!mounted) return;
-
-          _showToast(CsToast.success, name != null ? 'Willkommen, $name!' : null);
-          _navigateToTeam(result.teamId, null);
         }
       } else {
         _showToast(CsToast.info, 'Du bist bereits Mitglied dieses Teams');
       }
     } catch (e) {
-      debugPrint('acceptInvite failed: $e');
+      debugPrint('[AuthGate] acceptInvite failed: $e');
       if (!mounted) return;
-      _showToast(CsToast.error, 'Einladung konnte nicht angenommen werden.');
+      final reason = e.toString().replaceFirst('Exception: ', '');
+      _showToast(CsToast.error, 'Einladung konnte nicht angenommen werden.\n$reason');
     } finally {
       _processingInvite = false;
     }
@@ -516,10 +635,17 @@ class _LoggedInScreenState extends State<LoggedInScreen> {
                                       });
 
                                       try {
-                                        await MemberService
-                                            .updateMyNickname(
-                                          teamId,
-                                          name,
+                                        // Split name into first/last for player slot
+                                        final parts = name.split(RegExp(r'\s+'));
+                                        final firstName = parts.first;
+                                        final lastName = parts.length > 1
+                                            ? parts.sublist(1).join(' ')
+                                            : '';
+                                        // Create player slot so user is visible in Team tab
+                                        await TeamPlayerService.selfRegisterPlayer(
+                                          teamId: teamId,
+                                          firstName: firstName,
+                                          lastName: lastName,
                                         );
                                         savedName = name;
                                         // Use root navigator to pop –

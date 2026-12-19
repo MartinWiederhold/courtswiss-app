@@ -769,20 +769,26 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       final teamName = widget.team['name'] ?? 'Team';
       final shareText = InviteService.buildShareText(token, teamName);
 
-      // ignore: avoid_print
-      print('INVITE_TOKEN=$token');
-      // ignore: avoid_print
-      print('INVITE_DEEP_LINK=${InviteService.buildDeepLink(token)}');
+      debugPrint('[TeamDetailScreen] INVITE_TOKEN=${token.length > 8 ? token.substring(0, 8) : token}…');
+      debugPrint('[TeamDetailScreen] INVITE_DEEP_LINK=${InviteService.buildDeepLink(token)}');
 
       if (!mounted) return;
       CsToast.success(context, l.inviteLinkCreated);
 
-      await Share.share(shareText, subject: l.shareSubject);
+      final box = context.findRenderObject() as RenderBox?;
+      await Share.share(
+        shareText,
+        subject: l.shareSubject,
+        sharePositionOrigin: box != null
+            ? box.localToGlobal(Offset.zero) & box.size
+            : const Rect.fromLTWH(0, 0, 100, 100),
+      );
     } catch (e) {
-      // ignore: avoid_print
-      print('shareInviteLink failed: $e');
+      debugPrint('[TeamDetailScreen] _shareInviteLink failed: $e');
       if (!mounted) return;
-      CsToast.error(context, l.inviteLinkError);
+      // Show the real error reason so the user/developer can diagnose it
+      final errorDetail = e.toString().replaceFirst('Exception: ', '');
+      CsToast.error(context, '${l.inviteLinkError}\n$errorDetail');
     }
   }
 
@@ -1256,11 +1262,12 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
               onPressed: _openNotifications,
             ),
           ),
-          IconButton(
-            onPressed: _shareInviteLink,
-            icon: const Icon(Icons.share_outlined),
-            tooltip: l.shareInviteTooltip,
-          ),
+          if (_isAdmin)
+            IconButton(
+              onPressed: _shareInviteLink,
+              icon: const Icon(Icons.share_outlined),
+              tooltip: l.shareInviteTooltip,
+            ),
           IconButton(onPressed: _refreshAll, icon: const Icon(Icons.refresh)),
         ],
       ),
@@ -1483,50 +1490,18 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
 
   Widget _buildPlayersTab() {
     final l = AppLocalizations.of(context)!;
-    final claimed = _playerSlots.where((s) => s['claimed_by'] != null).length;
-    final total = _playerSlots.length;
 
     return ListView(
       key: const ValueKey('players'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
-        // Progress rows
-        if (total > 0) ...[
-          CsCard(
-            backgroundColor: CsColors.white,
-            borderColor: CsColors.gray200.withValues(alpha: 0.45),
-            boxShadow: CsShadows.soft,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                CsProgressRow(
-                  label: l.playersLabel,
-                  value: '$total',
-                  progress: 1.0,
-                  color: CsColors.lime,
-                  onDark: false,
-                ),
-                const SizedBox(height: 12),
-                CsProgressRow(
-                  label: l.connectedLabel,
-                  value: '$claimed / $total',
-                  progress: total > 0 ? claimed / total : 0,
-                  color: CsColors.emerald,
-                  onDark: false,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-
         // Player slots section
         if (_playerSlots.isNotEmpty) ...[
           Row(
             children: [
               Expanded(
                 child: CsSectionHeader(
-                  title: l.teamSectionCount('${_playerSlots.length}'),
+                  title: l.teamDetailTabTeam,
                   padding: const EdgeInsets.symmetric(vertical: 8),
                 ),
               ),
@@ -1544,7 +1519,6 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
               child: _buildPlayerSlotTile(_playerSlots[i]),
             );
           }),
-          const SizedBox(height: 16),
         ] else if (_isAdmin) ...[
           Row(
             children: [
@@ -1575,52 +1549,7 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
         ],
-
-        // Members section
-        CsSectionHeader(
-          title: l.connectedPlayersTitle(_loading ? '…' : '${_members.length}'),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-        ),
-
-        if (_loading)
-          ...List.generate(3, (_) => const CsSkeletonCard())
-        else if (_error != null)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CsEmptyState(
-                    icon: Icons.cloud_off_rounded,
-                    title: l.connectionError,
-                    subtitle: l.dataLoadError,
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: _loadMembers,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: Text(l.tryAgain),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else if (_members.isEmpty)
-          CsEmptyState(
-            icon: Icons.people_outline,
-            title: l.noPlayersYet,
-            subtitle: l.shareInviteSubtitle,
-          )
-        else
-          ...List.generate(_members.length, (i) {
-            return CsAnimatedEntrance.staggered(
-              index: i,
-              child: _buildMemberTile(_members[i]),
-            );
-          }),
       ],
     );
   }
@@ -1777,7 +1706,282 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
     ];
   }
 
+  // ── Edit Player (Captain only) ─────────────────────────
+
+  Future<void> _editPlayerSlotDialog(Map<String, dynamic> slot) async {
+    final l = AppLocalizations.of(context)!;
+    final playerId = slot['id'] as String;
+    final firstCtrl = TextEditingController(text: slot['first_name'] as String? ?? '');
+    final lastCtrl = TextEditingController(text: slot['last_name'] as String? ?? '');
+    final existingRanking = slot['ranking'] as int?;
+    String selectedCountry = existingRanking != null
+        ? RankingData.countryFor(existingRanking)
+        : 'CH';
+    int? selectedRanking = existingRanking;
+    String? rankingError;
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: CsColors.black.withValues(alpha: 0.35),
+      sheetAnimationStyle: CsMotion.sheet,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setStateBs) {
+          final bottomInset = MediaQuery.of(sheetCtx).viewInsets.bottom;
+          final safeBottom = MediaQuery.of(sheetCtx).padding.bottom;
+
+          return ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(CsRadii.xl),
+            ),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: CsColors.white,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(CsRadii.xl),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Drag handle
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 10, bottom: 4),
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: CsColors.gray300,
+                        borderRadius: BorderRadius.circular(CsRadii.full),
+                      ),
+                    ),
+                  ),
+                  // Header
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l.editPlayer,
+                            style: CsTextStyles.titleLarge,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.close, size: 20),
+                            onPressed: () => Navigator.pop(ctx),
+                            color: CsColors.gray500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  // Content
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        16,
+                        20,
+                        16 + bottomInset,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(l.firstName, style: CsTextStyles.labelSmall),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: firstCtrl,
+                            decoration: InputDecoration(
+                              hintText: l.firstNameHint,
+                            ),
+                            textCapitalization: TextCapitalization.words,
+                            autofocus: true,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(l.lastName, style: CsTextStyles.labelSmall),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: lastCtrl,
+                            decoration: InputDecoration(
+                              hintText: l.lastNameHint,
+                            ),
+                            textCapitalization: TextCapitalization.words,
+                          ),
+                          const SizedBox(height: 16),
+                          RankingSelector(
+                            country: selectedCountry,
+                            rankingValue: selectedRanking,
+                            rankingError: rankingError,
+                            enabled: !saving,
+                            onCountryChanged: (c) => setStateBs(() {
+                              selectedCountry = c;
+                              selectedRanking = null;
+                              rankingError = null;
+                            }),
+                            onRankingChanged: (v) => setStateBs(() {
+                              selectedRanking = v;
+                              rankingError = null;
+                            }),
+                          ),
+                          if (saving) ...[
+                            const SizedBox(height: 16),
+                            const LinearProgressIndicator(),
+                          ],
+                          // Remove player button
+                          const SizedBox(height: 24),
+                          SizedBox(
+                            width: double.infinity,
+                            child: TextButton.icon(
+                              onPressed: saving
+                                  ? null
+                                  : () => _confirmRemovePlayer(ctx, slot),
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              label: Text(l.removePlayerButton),
+                              style: TextButton.styleFrom(
+                                foregroundColor: CsColors.error,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // CTA
+                  Container(
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      12,
+                      20,
+                      12 + safeBottom,
+                    ),
+                    decoration: BoxDecoration(
+                      color: CsColors.white,
+                      border: Border(
+                        top: BorderSide(
+                          color: CsColors.gray200.withValues(alpha: 0.6),
+                          width: 0.5,
+                        ),
+                      ),
+                    ),
+                    child: CsPrimaryButton(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final first = firstCtrl.text.trim();
+                              final last = lastCtrl.text.trim();
+                              if (first.isEmpty || last.isEmpty) {
+                                CsToast.info(ctx, l.enterFirstAndLastName);
+                                return;
+                              }
+                              if (selectedRanking == null) {
+                                setStateBs(() {
+                                  rankingError = l.selectRanking;
+                                });
+                                return;
+                              }
+
+                              setStateBs(() => saving = true);
+                              try {
+                                await TeamPlayerService.updatePlayer(
+                                  playerId: playerId,
+                                  firstName: first,
+                                  lastName: last,
+                                  ranking: selectedRanking,
+                                );
+                                navigatorKey.currentState?.pop();
+                                final rootCtx = navigatorKey.currentContext;
+                                if (rootCtx != null) {
+                                  CsToast.success(rootCtx, l.playerUpdated);
+                                }
+                              } catch (e) {
+                                if (!ctx.mounted) return;
+                                setStateBs(() => saving = false);
+                                final rootCtx = navigatorKey.currentContext;
+                                if (rootCtx != null) {
+                                  CsToast.error(rootCtx, l.playerUpdateError);
+                                }
+                              }
+                            },
+                      label: l.save,
+                      loading: saving,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    _loadPlayerSlots();
+  }
+
+  Future<void> _confirmRemovePlayer(
+    BuildContext sheetCtx,
+    Map<String, dynamic> slot,
+  ) async {
+    final l = AppLocalizations.of(context)!;
+    final name = TeamPlayerService.playerDisplayName(slot);
+
+    final confirmed = await showDialog<bool>(
+      context: sheetCtx,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(l.removePlayerConfirmTitle),
+        content: Text(l.removePlayerConfirmBody(name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            style: TextButton.styleFrom(foregroundColor: CsColors.error),
+            child: Text(l.delete),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await TeamPlayerService.removePlayer(
+        playerId: slot['id'] as String,
+      );
+      // Close the edit sheet
+      navigatorKey.currentState?.pop();
+      final rootCtx = navigatorKey.currentContext;
+      if (rootCtx != null) {
+        CsToast.success(rootCtx, l.playerRemoved);
+      }
+    } catch (e) {
+      final rootCtx = navigatorKey.currentContext;
+      if (rootCtx != null) {
+        CsToast.error(rootCtx, l.playerRemoveError);
+      }
+    }
+  }
+
   // ── Player Slot tiles ───────────────────────────────────
+
+  bool _isCaptainUser(String? userId) {
+    if (userId == null) return false;
+    return _members.any((m) => m['user_id'] == userId && m['role'] == 'captain');
+  }
 
   Widget _buildPlayerSlotTile(Map<String, dynamic> slot) {
     final loc = AppLocalizations.of(context)!;
@@ -1787,6 +1991,21 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
     final isClaimed = claimedBy != null;
     final uid = _supabase.auth.currentUser?.id;
     final isMySlot = claimedBy == uid;
+    final slotUserId = slot['user_id'] as String?;
+
+    // Determine badge
+    final isCaptainSlot = _isCaptainUser(claimedBy);
+    final isSelfRegistered = slotUserId != null &&
+        slotUserId == claimedBy &&
+        !_isCaptainUser(claimedBy);
+
+    // Captain menu: visible on all OTHER players' slots (edit + remove)
+    final isCaptainOwnSlot = isCaptainSlot && claimedBy == uid;
+    final showCaptainMenu = _isAdmin && !isCaptainOwnSlot;
+    // Captain self-menu: edit only (no remove)
+    final showCaptainSelfMenu = _isAdmin && isCaptainOwnSlot;
+    // Player menu: visible only on own slot (for non-captains)
+    final showPlayerMenu = !_isAdmin && isMySlot;
 
     String? avatarUrl;
     if (claimedBy != null) {
@@ -1801,6 +2020,73 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       return '?';
     }();
 
+    // Build badge widget
+    Widget buildBadge() {
+      if (isMySlot) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: CsColors.lime,
+            borderRadius: BorderRadius.circular(CsRadii.full),
+          ),
+          child: Text(
+            loc.chipYou,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: CsColors.black,
+              letterSpacing: 0.2,
+            ),
+          ),
+        );
+      }
+      if (isCaptainSlot) {
+        // Captain playing (has claimed a slot)
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: CsColors.lime,
+            borderRadius: BorderRadius.circular(CsRadii.full),
+          ),
+          child: Text(
+            loc.chipCaptainPlaying,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: CsColors.black,
+              letterSpacing: 0.2,
+            ),
+          ),
+        );
+      }
+      if (isSelfRegistered) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: CsColors.lime,
+            borderRadius: BorderRadius.circular(CsRadii.full),
+          ),
+          child: Text(
+            loc.chipJoined,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: CsColors.black,
+              letterSpacing: 0.2,
+            ),
+          ),
+        );
+      }
+      if (!isClaimed) {
+        return CsStatusChip(
+          label: loc.chipOpen,
+          variant: CsChipVariant.neutral,
+        );
+      }
+      // Captain-assigned and claimed (not captain, not self-registered) => no badge
+      return const SizedBox.shrink();
+    }
+
     return CsCard(
       backgroundColor: CsColors.white,
       borderColor: CsColors.gray200.withValues(alpha: 0.45),
@@ -1808,26 +2094,29 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          // Avatar
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: isClaimed
-                ? CsColors.lime.withValues(alpha: 0.15)
-                : CsColors.gray100,
-            backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
-            onBackgroundImageError: avatarUrl != null && claimedBy != null
-                ? (error, stack) => _onAvatarImageError(claimedBy)
-                : null,
-            child: avatarUrl == null
-                ? Text(
-                    slotInitials,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: isClaimed ? CsColors.gray900 : CsColors.gray400,
-                    ),
-                  )
-                : null,
+          // Avatar (tappable for own slot)
+          GestureDetector(
+            onTap: isMySlot ? _changeAvatar : null,
+            child: CircleAvatar(
+              radius: 20,
+              backgroundColor: isClaimed
+                  ? CsColors.lime.withValues(alpha: 0.15)
+                  : CsColors.gray100,
+              backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+              onBackgroundImageError: avatarUrl != null && claimedBy != null
+                  ? (error, stack) => _onAvatarImageError(claimedBy)
+                  : null,
+              child: avatarUrl == null
+                  ? Text(
+                      slotInitials,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: isClaimed ? CsColors.gray900 : CsColors.gray400,
+                      ),
+                    )
+                  : null,
+            ),
           ),
           const SizedBox(width: 12),
           // Name + status
@@ -1846,57 +2135,197 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    if (isClaimed)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: CsColors.lime,
-                          borderRadius:
-                              BorderRadius.circular(CsRadii.full),
-                        ),
-                        child: Text(
-                          isMySlot ? loc.chipYou : loc.chipConnected,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: CsColors.black,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      )
-                    else
-                      CsStatusChip(
-                        label: loc.chipOpen,
-                        variant: CsChipVariant.neutral,
-                      ),
+                    buildBadge(),
                   ],
                 ),
               ],
             ),
           ),
-          if (_isAdmin && !isClaimed)
-            PopupMenuButton<String>(
-              popUpAnimationStyle: CsMotion.dialog,
-              iconColor: CsColors.gray500,
-              onSelected: (value) async {
-                if (value == 'delete') {
-                  try {
-                    await TeamPlayerService.deletePlayer(slot['id'] as String);
-                    _loadPlayerSlots();
-                  } catch (e) {
-                    if (!mounted) return;
-                    CsToast.error(context, loc.actionError);
-                  }
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(value: 'delete', child: Text(loc.removePlayer)),
-              ],
+          if (isMySlot)
+            IconButton(
+              icon: const Icon(Icons.camera_alt, size: 18, color: CsColors.gray500),
+              tooltip: loc.changeAvatarTooltip,
+              onPressed: _changeAvatar,
+              constraints: const BoxConstraints(),
+              padding: const EdgeInsets.all(8),
+            ),
+          if (showCaptainMenu)
+            GestureDetector(
+              onTap: () => _showPlayerOptionsSheet(slot),
+              child: const Icon(
+                Icons.more_vert,
+                color: CsColors.gray400,
+                size: 20,
+              ),
+            ),
+          if (showCaptainSelfMenu)
+            GestureDetector(
+              onTap: () => _editPlayerSlotDialog(slot),
+              child: const Icon(
+                Icons.more_vert,
+                color: CsColors.gray400,
+                size: 20,
+              ),
+            ),
+          if (showPlayerMenu)
+            GestureDetector(
+              onTap: () => _showMyPlayerOptionsSheet(slot),
+              child: const Icon(
+                Icons.more_vert,
+                color: CsColors.gray400,
+                size: 20,
+              ),
             ),
         ],
       ),
     );
+  }
+
+  Future<void> _showPlayerOptionsSheet(Map<String, dynamic> slot) async {
+    final l = AppLocalizations.of(context)!;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: CsColors.black.withValues(alpha: 0.35),
+      sheetAnimationStyle: CsMotion.sheet,
+      builder: (ctx) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(CsRadii.xl)),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: CsColors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(CsRadii.xl)),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 10, bottom: 4),
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: CsColors.gray300,
+                      borderRadius: BorderRadius.circular(CsRadii.full),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: Text(l.editPlayer),
+                  onTap: () => Navigator.pop(ctx, 'edit'),
+                ),
+                ListTile(
+                  leading: Icon(Icons.delete_outline, color: CsColors.error),
+                  title: Text(l.removePlayerButton, style: TextStyle(color: CsColors.error)),
+                  onTap: () => Navigator.pop(ctx, 'remove'),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (action == 'edit') {
+      _editPlayerSlotDialog(slot);
+    } else if (action == 'remove') {
+      _confirmRemovePlayer(context, slot);
+    }
+  }
+
+  // ── Player self-options (edit profile / leave team) ──────
+
+  Future<void> _showMyPlayerOptionsSheet(Map<String, dynamic> slot) async {
+    final l = AppLocalizations.of(context)!;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: CsColors.black.withValues(alpha: 0.35),
+      sheetAnimationStyle: CsMotion.sheet,
+      builder: (ctx) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(CsRadii.xl)),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: CsColors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(CsRadii.xl)),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 10, bottom: 4),
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: CsColors.gray300,
+                      borderRadius: BorderRadius.circular(CsRadii.full),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: Text(l.editProfile),
+                  onTap: () => Navigator.pop(ctx, 'edit'),
+                ),
+                ListTile(
+                  leading: Icon(Icons.logout, color: CsColors.error),
+                  title: Text(l.leaveTeam, style: TextStyle(color: CsColors.error)),
+                  onTap: () => Navigator.pop(ctx, 'leave'),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (action == 'edit') {
+      _editPlayerSlotDialog(slot);
+    } else if (action == 'leave') {
+      _confirmLeaveTeam();
+    }
+  }
+
+  Future<void> _confirmLeaveTeam() async {
+    final l = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(l.leaveTeamConfirmTitle),
+        content: Text(l.leaveTeamConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            style: TextButton.styleFrom(foregroundColor: CsColors.error),
+            child: Text(l.leaveTeam),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await _supabase.rpc(
+        'leave_team',
+        params: {'p_team_id': widget.teamId},
+      );
+      if (!mounted) return;
+      CsToast.success(context, l.leftTeam);
+      Navigator.of(context).pop(); // back to teams overview
+    } catch (e) {
+      if (!mounted) return;
+      CsToast.error(context, l.leaveTeamError);
+    }
   }
 
   // ── Member tile builder ──────────────────────────────────

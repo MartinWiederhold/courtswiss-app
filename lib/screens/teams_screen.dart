@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../l10n/app_localizations.dart';
 import '../models/sport.dart';
+import '../services/connectivity_service.dart';
+import '../services/data_error.dart';
+import '../services/offline_cache.dart';
 import '../services/team_service.dart';
 import '../services/event_service.dart';
 import '../theme/cs_theme.dart';
@@ -22,6 +25,8 @@ class TeamsScreen extends StatefulWidget {
 class _TeamsScreenState extends State<TeamsScreen> {
   bool _loading = true;
   String? _error;
+  DataErrorKind? _errorKind;
+  DateTime? _cachedAt;
   List<Map<String, dynamic>> _teams = [];
   int _unreadEventCount = 0;
 
@@ -30,20 +35,60 @@ class _TeamsScreenState extends State<TeamsScreen> {
     super.initState();
     _load();
     _loadUnreadCount();
+    // Rebuild bei Connectivity-Wechsel (für "+"-Button-Snackbar etc.)
+    ConnectivityService.instance.isOnline.addListener(_onConnectivityChange);
+  }
+
+  @override
+  void dispose() {
+    ConnectivityService.instance.isOnline.removeListener(_onConnectivityChange);
+    super.dispose();
+  }
+
+  void _onConnectivityChange() {
+    if (!mounted) return;
+    // Nach Wechsel offline→online: Daten frisch nachziehen.
+    if (ConnectivityService.instance.isOnline.value && _cachedAt != null) {
+      _load();
+    } else {
+      setState(() {});
+    }
   }
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
+      _errorKind = null;
     });
     try {
-      final teams = await TeamService.listMyTeams();
+      final result = await TeamService.listMyTeamsCached();
       if (!mounted) return;
-      setState(() => _teams = teams);
+      setState(() {
+        _teams = result.data;
+        _cachedAt = result.fromCache ? result.cachedAt : null;
+      });
     } catch (e) {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      CacheEntry? cached;
+      if (uid != null) {
+        cached = await OfflineCache.read(uid, 'teams');
+      }
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      final err = e is DataError
+          ? e
+          : DataError.classify(e, context: 'TeamsScreen._load');
+      setState(() {
+        _errorKind = err.kind;
+        _error = err.message;
+        if (cached != null) {
+          _teams = List<Map<String, dynamic>>.from(
+              (cached.data as List? ?? const [])
+                  .whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m)));
+          _cachedAt = cached.savedAt;
+        }
+      });
     } finally {
       if (!mounted) return;
       setState(() => _loading = false);
@@ -619,43 +664,74 @@ class _TeamsScreenState extends State<TeamsScreen> {
       ),
       floatingActionButton: Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: FloatingActionButton(
-          onPressed: _createTeamFlow,
-          child: const Icon(Icons.add),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ConnectivityService.instance.isOnline,
+          builder: (context, online, _) => FloatingActionButton(
+            onPressed: online
+                ? _createTeamFlow
+                : () => _showOnlineOnlySnackbar(l),
+            backgroundColor: online ? null : CsColors.gray300,
+            child: const Icon(Icons.add),
+          ),
         ),
       ),
-      body: _loading
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              child: Column(
-                children: List.generate(
-                  4,
-                  (_) => const CsSkeletonCard(),
-                ),
-              ),
-            )
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CsEmptyState(
-                        icon: Icons.cloud_off_rounded,
-                        title: l.connectionError,
-                        subtitle: l.dataLoadError,
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: _load,
-                        icon: const Icon(Icons.refresh, size: 18),
-                        label: Text(l.tryAgain),
-                      ),
-                    ],
-                  ),
-                )
-              : _teams.isEmpty
-                  ? _buildEmptyState()
-                  : _buildSegmentedList(),
+      body: Column(
+        children: [
+          if (_cachedAt != null)
+            CsOfflineBanner(
+              cachedAt: _cachedAt!,
+              labelPrefix: l.offlineBanner,
+            ),
+          Expanded(child: _buildBody(l)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(AppLocalizations l) {
+    if (_loading) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        child: Column(
+          children: List.generate(4, (_) => const CsSkeletonCard()),
+        ),
+      );
+    }
+    final hasHardError = _error != null && _teams.isEmpty;
+    if (hasHardError) {
+      final isOffline = _errorKind == DataErrorKind.offline;
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CsEmptyState(
+              icon: isOffline
+                  ? Icons.cloud_off_rounded
+                  : Icons.error_outline_rounded,
+              title: isOffline ? l.connectionError : l.serverError,
+              subtitle:
+                  isOffline ? l.dataLoadError : l.serverErrorSubtitle,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(l.tryAgain),
+            ),
+          ],
+        ),
+      );
+    }
+    return _teams.isEmpty ? _buildEmptyState() : _buildSegmentedList();
+  }
+
+  void _showOnlineOnlySnackbar(AppLocalizations l) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(l.onlineOnly),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
     );
   }
 

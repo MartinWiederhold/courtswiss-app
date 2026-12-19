@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LineUp – E-Mail bestätigen</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0a0a0a;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100dvh;padding:24px}
+    .card{background:#1a1a1a;border-radius:20px;padding:36px 24px 28px;max-width:380px;width:100%;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+    .icon{font-size:52px;margin-bottom:20px;line-height:1}
+    h1{font-size:22px;font-weight:700;margin-bottom:8px;letter-spacing:-.02em}
+    p{font-size:15px;color:#999;margin-bottom:20px;line-height:1.5}
+    .btn{display:block;width:100%;padding:14px 20px;border-radius:12px;font-size:16px;font-weight:600;text-decoration:none;border:none;margin-bottom:10px}
+    .btn-primary{background:#10b981;color:#fff}
+    .btn-outline{background:transparent;color:#fff;border:1.5px solid #333}
+    .hint{font-size:12px;color:#555;margin-top:12px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">✉️</div>
+    <h1>E-Mail bestätigen</h1>
+    <p>Öffne diesen Link auf deinem iPhone mit installierter <strong>LineUp</strong>-App, um dein Konto zu aktivieren.</p>
+    <a class="btn btn-primary" id="openApp" href="#">LineUp öffnen</a>
+    <a class="btn btn-outline" href="https://apps.apple.com/ch/app/lineup/id6759263599">App Store (iOS)</a>
+    <a class="btn btn-outline" href="/lineup.apk">APK herunterladen (Android)</a>
+    <p class="hint">Falls sich die App nicht automatisch öffnet, installiere LineUp und öffne den Link erneut.</p>
+  </div>
+  <script>
+    // Passive fallback ONLY. This page never verifies/consumes the signup token
+    // — that happens exclusively inside the app via verifyOTP. We merely
+    // re-offer opening the installed app with the same parameters.
+    (function () {
+      var p = window.location.search || '';
+      document.getElementById('openApp').setAttribute('href', 'io.courtswiss://confirm' + p);
+    })();
+  </script>
+</body>
+</html>

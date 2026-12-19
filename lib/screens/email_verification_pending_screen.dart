@@ -20,8 +20,13 @@ import '../widgets/ui/ui.dart';
 
 class EmailVerificationPendingScreen extends StatefulWidget {
   final String email;
+  final String? password;
 
-  const EmailVerificationPendingScreen({super.key, required this.email});
+  const EmailVerificationPendingScreen({
+    super.key,
+    required this.email,
+    this.password,
+  });
 
   @override
   State<EmailVerificationPendingScreen> createState() =>
@@ -31,6 +36,7 @@ class EmailVerificationPendingScreen extends StatefulWidget {
 class _EmailVerificationPendingScreenState
     extends State<EmailVerificationPendingScreen> {
   bool _resending = false;
+  bool _checking = false;
   StreamSubscription<AuthState>? _authSub;
 
   @override
@@ -55,22 +61,52 @@ class _EmailVerificationPendingScreenState
     super.dispose();
   }
 
+  Future<void> _checkConfirmed() async {
+    final l = AppLocalizations.of(context)!;
+    if (widget.password == null) {
+      // No password stored — fall back to login screen
+      if (mounted) Navigator.pop(context, widget.email);
+      return;
+    }
+
+    setState(() => _checking = true);
+    try {
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: widget.email,
+        password: widget.password!,
+      );
+      // Success → session is now active, AuthGate will react
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      if (e.message.toLowerCase().contains('email not confirmed')) {
+        CsToast.info(context, l.emailNotYetConfirmed);
+      } else {
+        CsToast.error(context, l.loginFailed);
+      }
+    } catch (_) {
+      if (mounted) CsToast.error(context, l.loginFailed);
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
   Future<void> _resendEmail() async {
     final l = AppLocalizations.of(context)!;
     setState(() => _resending = true);
     try {
-      await Supabase.instance.client.auth.resend(
-        type: OtpType.signup,
-        email: widget.email,
-        emailRedirectTo: 'io.courtswiss://login',
+      // Re-issue via LineUp-branded signup function — never GoTrue's global
+      // resend (which uses the shared SMTP / Onewell template). The function
+      // is idempotent for pending accounts; already-confirmed accounts silently
+      // receive no new mail. We optimistically show "success" either way.
+      await Supabase.instance.client.functions.invoke(
+        'lineup-signup',
+        body: {'email': widget.email, 'password': widget.password ?? ''},
       );
       if (!mounted) return;
       CsToast.success(context, l.resendEmailSuccess);
-    } on AuthException catch (e) {
-      if (!mounted) return;
-      debugPrint('resendEmail AuthException: '
-          'statusCode=${e.statusCode} message=${e.message}');
-      CsToast.error(context, l.resendEmailRateLimit);
     } catch (e) {
       if (!mounted) return;
       debugPrint('resendEmail error: $e');
@@ -142,6 +178,15 @@ class _EmailVerificationPendingScreenState
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
+
+              // ── I confirmed my email ────────────────────────────
+              CsPrimaryButton(
+                label: l.iConfirmedEmail,
+                loading: _checking,
+                onPressed: _checking ? null : _checkConfirmed,
+                icon: const Icon(Icons.check_circle_outline, size: 18),
+              ),
+              const SizedBox(height: 12),
 
               // ── Resend confirmation email ─────────────────────
               CsSecondaryButton(

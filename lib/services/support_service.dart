@@ -70,7 +70,7 @@ class SupportService {
 
     try {
       final response = await _supabase.functions.invoke(
-        'support-contact',
+        'lineup-support-contact',
         body: payload,
       );
 

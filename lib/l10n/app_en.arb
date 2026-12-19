@@ -57,6 +57,10 @@
   "sharedTeams": "Shared Teams",
   "connectionError": "Connection problem",
   "dataLoadError": "Data could not be loaded.",
+  "serverError": "Server error",
+  "serverErrorSubtitle": "Something went wrong while loading. Please try again later.",
+  "offlineBanner": "Offline – saved at",
+  "onlineOnly": "Only available online",
   "tryAgain": "Try again",
   "season": "Season {year}",
 
@@ -210,6 +214,7 @@
   "chipCaptain": "Captain",
   "chipCaptainPlaying": "Captain (playing)",
   "chipPlayer": "Player",
+  "chipJoined": "Joined",
 
   "changeAvatarTooltip": "Change profile picture",
   "claimSlotTooltip": "Assign player slot",
@@ -708,5 +713,48 @@
   "notifDeleted": "Notification deleted",
   "allNotifsDeleted": "All notifications deleted",
   "notifDeleteError": "Couldn't delete notification.",
-  "undo": "Undo"
+  "undo": "Undo",
+
+  "selfRegTitle": "Join team",
+  "selfRegSubtitle": "Enter your details so your team can recognize you.",
+  "selfRegButton": "Join team",
+  "selfRegWelcome": "Welcome to the team, {name}!",
+  "@selfRegWelcome": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "selfRegError": "Registration failed.",
+
+  "editPlayer": "Edit player",
+  "playerUpdated": "Player updated",
+  "playerUpdateError": "Player could not be updated.",
+  "removePlayerConfirmTitle": "Remove player?",
+  "removePlayerConfirmBody": "Do you really want to remove {name} from the team?",
+  "@removePlayerConfirmBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "playerRemoved": "Player removed",
+  "playerRemoveError": "Player could not be removed.",
+  "removePlayerButton": "Remove player",
+
+  "editProfile": "Edit profile",
+  "leaveTeam": "Leave team",
+  "leaveTeamConfirmTitle": "Leave team?",
+  "leaveTeamConfirmBody": "Do you really want to leave this team?",
+  "leftTeam": "Left team",
+  "leaveTeamError": "Could not leave team.",
+
+  "biometricLogin": "Sign in with Face ID / Biometrics",
+  "biometricLoading": "Authenticating...",
+  "biometricReason": "Please authenticate to sign in.",
+  "biometricSetupTitle": "Enable Face ID?",
+  "biometricSetupBody": "Would you like to sign in with Face ID / Biometrics next time?",
+  "biometricSetupEnable": "Enable",
+  "biometricSetupLater": "Later",
+
+  "iConfirmedEmail": "I confirmed my email",
+  "emailNotYetConfirmed": "Email not yet confirmed. Please check your inbox."
 }

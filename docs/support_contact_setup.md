@@ -1,27 +1,37 @@
 # Support Contact Setup
 
-## Purpose
+> **⚠️ Veraltet (Dez 2026) — gilt nicht mehr für LineUp.**
+> Die Funktion heisst jetzt `lineup-support-contact` und sendet an
+> `wiederhold.martin@web.de` über SendGrid. Alle Secrets tragen das Präfix
+> `LINEUP_` (geteiltes kahdb-Projekt, siehe `FIX-REPORT.md`).
 
-Adds a Supabase Edge Function `support-contact` that sends support emails via SendGrid to `info@onewell.ch` (or `SUPPORT_TO_EMAIL` override).
+## Purpose (aktuell)
 
-## Required Secrets
+Adds a Supabase Edge Function `lineup-support-contact` that sends support emails
+via SendGrid to `wiederhold.martin@web.de` (or `LINEUP_SUPPORT_TO_EMAIL` override).
 
-Set secrets in Supabase project:
+## Required Secrets (aktuell)
+
+Set LineUp-owned secrets in the shared Supabase project (`kahdbtieizpenqxaysqf`).
+Never set a generic `SENDGRID_API_KEY` — that name is used by Onewell in the same
+project.
 
 ```bash
-supabase secrets set SENDGRID_API_KEY=YOUR_SENDGRID_API_KEY
-supabase secrets set SENDGRID_FROM_EMAIL=no-reply@onewell.ch
-supabase secrets set SUPPORT_TO_EMAIL=info@onewell.ch
+supabase secrets set LINEUP_SENDGRID_API_KEY=YOUR_SENDGRID_API_KEY \
+  --project-ref kahdbtieizpenqxaysqf
+# optional overrides (defaults = wiederhold.martin@web.de):
+# supabase secrets set LINEUP_SENDGRID_FROM_EMAIL=... --project-ref kahdbtieizpenqxaysqf
+# supabase secrets set LINEUP_SUPPORT_TO_EMAIL=...    --project-ref kahdbtieizpenqxaysqf
 ```
 
 Notes:
-- `SENDGRID_FROM_EMAIL` must be verified in SendGrid.
-- `SUPPORT_TO_EMAIL` is optional; default is `info@onewell.ch`.
+- The `From` address must be verified in SendGrid.
 
 ## Deploy
 
 ```bash
-supabase functions deploy support-contact
+supabase functions deploy lineup-support-contact \
+  --project-ref kahdbtieizpenqxaysqf
 ```
 
 ## Local Run (manual)

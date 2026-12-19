@@ -1,5 +1,14 @@
 # Auth/Onboarding v2 – Implementation Report
 
+> **⚠️ Teilweise veraltet (Dez 2026).** Die Abschnitte zur Supabase-Custom-SMTP
+> mit `info@onewell.ch` / `em7814.onewell.ch` / Sender „Courtswiss" gelten für
+> LineUp **nicht mehr**. Seit dem Dez26-Fix verschickt LineUp alle
+> Transaktions-Mails (Signup-Bestätigung, Passwort-Reset, Support) über eigene
+> Edge Functions (`lineup-signup`, `lineup-password-reset`,
+> `lineup-support-contact`) mit SendGrid und Absender „LineUp
+> <wiederhold.martin@web.de>". Die globale Supabase-SMTP-Konfiguration gehört
+> Onewell und bleibt unberührt. Details: `FIX-REPORT.md`.
+
 ## 1. Current State Summary (before this change)
 
 | Aspect | Implementation |

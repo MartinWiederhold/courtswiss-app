@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -391,6 +388,30 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Daten konnten nicht geladen werden.'**
   String get dataLoadError;
+
+  /// No description provided for @serverError.
+  ///
+  /// In de, this message translates to:
+  /// **'Serverfehler'**
+  String get serverError;
+
+  /// No description provided for @serverErrorSubtitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Beim Laden ist ein Fehler aufgetreten. Bitte später nochmal versuchen.'**
+  String get serverErrorSubtitle;
+
+  /// No description provided for @offlineBanner.
+  ///
+  /// In de, this message translates to:
+  /// **'Offline – Stand'**
+  String get offlineBanner;
+
+  /// No description provided for @onlineOnly.
+  ///
+  /// In de, this message translates to:
+  /// **'Nur online möglich'**
+  String get onlineOnly;
 
   /// No description provided for @tryAgain.
   ///
@@ -1135,6 +1156,12 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Spieler'**
   String get chipPlayer;
+
+  /// No description provided for @chipJoined.
+  ///
+  /// In de, this message translates to:
+  /// **'Beigetreten'**
+  String get chipJoined;
 
   /// No description provided for @changeAvatarTooltip.
   ///
@@ -2647,6 +2674,174 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Rückgängig'**
   String get undo;
+
+  /// No description provided for @selfRegTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Team beitreten'**
+  String get selfRegTitle;
+
+  /// No description provided for @selfRegSubtitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Trage deine Daten ein, damit dein Team dich erkennt.'**
+  String get selfRegSubtitle;
+
+  /// No description provided for @selfRegButton.
+  ///
+  /// In de, this message translates to:
+  /// **'Team beitreten'**
+  String get selfRegButton;
+
+  /// No description provided for @selfRegWelcome.
+  ///
+  /// In de, this message translates to:
+  /// **'Willkommen im Team, {name}!'**
+  String selfRegWelcome(String name);
+
+  /// No description provided for @selfRegError.
+  ///
+  /// In de, this message translates to:
+  /// **'Registrierung fehlgeschlagen.'**
+  String get selfRegError;
+
+  /// No description provided for @editPlayer.
+  ///
+  /// In de, this message translates to:
+  /// **'Spieler bearbeiten'**
+  String get editPlayer;
+
+  /// No description provided for @playerUpdated.
+  ///
+  /// In de, this message translates to:
+  /// **'Spieler aktualisiert'**
+  String get playerUpdated;
+
+  /// No description provided for @playerUpdateError.
+  ///
+  /// In de, this message translates to:
+  /// **'Spieler konnte nicht aktualisiert werden.'**
+  String get playerUpdateError;
+
+  /// No description provided for @removePlayerConfirmTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Spieler entfernen?'**
+  String get removePlayerConfirmTitle;
+
+  /// No description provided for @removePlayerConfirmBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Möchtest du {name} wirklich aus dem Team entfernen?'**
+  String removePlayerConfirmBody(String name);
+
+  /// No description provided for @playerRemoved.
+  ///
+  /// In de, this message translates to:
+  /// **'Spieler entfernt'**
+  String get playerRemoved;
+
+  /// No description provided for @playerRemoveError.
+  ///
+  /// In de, this message translates to:
+  /// **'Spieler konnte nicht entfernt werden.'**
+  String get playerRemoveError;
+
+  /// No description provided for @removePlayerButton.
+  ///
+  /// In de, this message translates to:
+  /// **'Spieler entfernen'**
+  String get removePlayerButton;
+
+  /// No description provided for @editProfile.
+  ///
+  /// In de, this message translates to:
+  /// **'Profil bearbeiten'**
+  String get editProfile;
+
+  /// No description provided for @leaveTeam.
+  ///
+  /// In de, this message translates to:
+  /// **'Team verlassen'**
+  String get leaveTeam;
+
+  /// No description provided for @leaveTeamConfirmTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Team verlassen?'**
+  String get leaveTeamConfirmTitle;
+
+  /// No description provided for @leaveTeamConfirmBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Möchtest du das Team wirklich verlassen?'**
+  String get leaveTeamConfirmBody;
+
+  /// No description provided for @leftTeam.
+  ///
+  /// In de, this message translates to:
+  /// **'Team verlassen'**
+  String get leftTeam;
+
+  /// No description provided for @leaveTeamError.
+  ///
+  /// In de, this message translates to:
+  /// **'Team konnte nicht verlassen werden.'**
+  String get leaveTeamError;
+
+  /// No description provided for @biometricLogin.
+  ///
+  /// In de, this message translates to:
+  /// **'Mit Face ID / Biometrie anmelden'**
+  String get biometricLogin;
+
+  /// No description provided for @biometricLoading.
+  ///
+  /// In de, this message translates to:
+  /// **'Authentifizierung...'**
+  String get biometricLoading;
+
+  /// No description provided for @biometricReason.
+  ///
+  /// In de, this message translates to:
+  /// **'Bitte authentifiziere dich, um dich anzumelden.'**
+  String get biometricReason;
+
+  /// No description provided for @biometricSetupTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Face ID aktivieren?'**
+  String get biometricSetupTitle;
+
+  /// No description provided for @biometricSetupBody.
+  ///
+  /// In de, this message translates to:
+  /// **'Möchtest du dich beim nächsten Mal mit Face ID / Biometrie anmelden?'**
+  String get biometricSetupBody;
+
+  /// No description provided for @biometricSetupEnable.
+  ///
+  /// In de, this message translates to:
+  /// **'Aktivieren'**
+  String get biometricSetupEnable;
+
+  /// No description provided for @biometricSetupLater.
+  ///
+  /// In de, this message translates to:
+  /// **'Später'**
+  String get biometricSetupLater;
+
+  /// No description provided for @iConfirmedEmail.
+  ///
+  /// In de, this message translates to:
+  /// **'Ich habe bestätigt'**
+  String get iConfirmedEmail;
+
+  /// No description provided for @emailNotYetConfirmed.
+  ///
+  /// In de, this message translates to:
+  /// **'E-Mail wurde noch nicht bestätigt. Bitte prüfe dein Postfach.'**
+  String get emailNotYetConfirmed;
 }
 
 class _AppLocalizationsDelegate

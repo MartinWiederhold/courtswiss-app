@@ -1,84 +1,74 @@
 // ╔══════════════════════════════════════════════════════════════════╗
-// ║  CourtSwiss – send-push Edge Function                          ║
+// ║  CourtSwiss – send-push Edge Function (v3 — fixed JWT auth)    ║
 // ║                                                                ║
-// ║  Processes pending push deliveries from cs_event_deliveries    ║
-// ║  and sends them via Firebase Cloud Messaging HTTP v1 API.      ║
+// ║  Uses FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY, FCM_PROJECT_ID        ║
+// ║  secrets for Google OAuth2 → FCM v1 HTTP API.                  ║
 // ║                                                                ║
-// ║  ENV secrets required:                                         ║
-// ║    GOOGLE_SERVICE_ACCOUNT_JSON – Firebase SA credentials       ║
-// ║    SUPABASE_URL                – (auto-set by Supabase)        ║
-// ║    SUPABASE_SERVICE_ROLE_KEY   – (auto-set by Supabase)        ║
-// ║                                                                ║
-// ║  Invoke:                                                       ║
-// ║    POST /functions/v1/send-push                                ║
-// ║    Body: { "batch_size": 100 }  (optional)                     ║
-// ║                                                                ║
-// ║  Intended to be called via cron (every 1–2 minutes).           ║
+// ║  Invoke: POST /functions/v1/send-push                          ║
+// ║  Body: { "batch_size": 100 }                                   ║
 // ╚══════════════════════════════════════════════════════════════════╝
 
 import "@supabase/functions-js/edge-runtime.d.ts";
 
-// ─── Helpers: Base64URL encoding ─────────────────────────────────
+// ─── Base64URL ───────────────────────────────────────────────────
 
-function base64urlEncode(data: Uint8Array): string {
-  let binary = "";
-  for (const byte of data) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+function b64url(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function base64urlEncodeStr(str: string): string {
-  return base64urlEncode(new TextEncoder().encode(str));
+function b64urlStr(str: string): string {
+  return b64url(new TextEncoder().encode(str));
 }
 
-// ─── Google OAuth2: Service Account JWT → Access Token ───────────
+// ─── PEM → CryptoKey (robust, handles literal \n and real newlines) ──
 
-async function importPKCS8Key(pem: string): Promise<CryptoKey> {
-  const pemContents = pem
-    .replace("-----BEGIN PRIVATE KEY-----", "")
-    .replace("-----END PRIVATE KEY-----", "")
-    .replace(/\s/g, "");
-  const binaryDer = Uint8Array.from(atob(pemContents), (c) => c.charCodeAt(0));
+async function pemToKey(pem: string): Promise<CryptoKey> {
+  // Normalize: handle both literal \n strings and real newlines
+  const normalized = pem.replace(/\\n/g, "\n");
+  const lines = normalized.split("\n");
+  // Extract only base64 content lines (skip BEGIN/END and empty lines)
+  const b64 = lines
+    .filter(l => l.trim() !== "" && !l.includes("-----"))
+    .map(l => l.trim())
+    .join("");
+  // Decode base64 to binary
+  const raw = atob(b64);
+  const buf = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
   return crypto.subtle.importKey(
     "pkcs8",
-    binaryDer,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    buf.buffer,
+    { name: "RSASSA-PKCS1-v1_5", hash: { name: "SHA-256" } },
     false,
-    ["sign"]
+    ["sign"],
   );
 }
 
-async function getGoogleAccessToken(
-  sa: { client_email: string; private_key: string }
-): Promise<string> {
+// ─── Google OAuth2 via Service Account JWT ───────────────────────
+
+async function getAccessToken(email: string, privateKey: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
+  const header = b64urlStr(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = b64urlStr(JSON.stringify({
+    iss: email,
+    sub: email,
+    aud: "https://oauth2.googleapis.com/token",
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    iat: now,
+    exp: now + 3600,
+  }));
+  const unsigned = `${header}.${claims}`;
 
-  const header = base64urlEncodeStr(
-    JSON.stringify({ alg: "RS256", typ: "JWT" })
-  );
-  const payload = base64urlEncodeStr(
-    JSON.stringify({
-      iss: sa.client_email,
-      sub: sa.client_email,
-      aud: "https://oauth2.googleapis.com/token",
-      scope: "https://www.googleapis.com/auth/firebase.messaging",
-      iat: now,
-      exp: now + 3600,
-    })
-  );
-
-  const unsigned = `${header}.${payload}`;
-  const key = await importPKCS8Key(sa.private_key);
+  const key = await pemToKey(privateKey);
   const sig = await crypto.subtle.sign(
     "RSASSA-PKCS1-v1_5",
     key,
-    new TextEncoder().encode(unsigned)
+    new TextEncoder().encode(unsigned),
   );
-  const jwt = `${unsigned}.${base64urlEncode(new Uint8Array(sig))}`;
+  const jwt = `${unsigned}.${b64url(sig)}`;
 
   const resp = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -86,267 +76,164 @@ async function getGoogleAccessToken(
     body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`,
   });
 
-  const data = await resp.json();
-  if (!data.access_token) {
-    throw new Error(`Google token exchange failed: ${JSON.stringify(data)}`);
+  const text = await resp.text();
+  let data: Record<string, unknown>;
+  try { data = JSON.parse(text); } catch {
+    throw new Error(`OAuth response not JSON (status ${resp.status}): ${text.substring(0, 200)}`);
   }
-  return data.access_token;
+  if (!data.access_token) {
+    throw new Error(`OAuth failed (status ${resp.status}): ${text.substring(0, 300)}`);
+  }
+  return data.access_token as string;
 }
 
-// ─── FCM v1: Send a single push message ─────────────────────────
+// ─── Send one FCM message ────────────────────────────────────────
 
-interface FcmResult {
-  success: boolean;
-  error?: string;
-}
-
-async function sendFcmMessage(
-  accessToken: string,
-  projectId: string,
-  deviceToken: string,
-  platform: string,
-  title: string,
-  body: string,
-  data: Record<string, string>
-): Promise<FcmResult> {
+async function sendFcm(
+  token: string, projectId: string, deviceToken: string, platform: string,
+  title: string, body: string, data: Record<string, string>,
+): Promise<{ ok: boolean; error?: string }> {
   const message: Record<string, unknown> = {
     token: deviceToken,
     notification: { title, body },
     data,
   };
-
-  // Platform-specific config
   if (platform === "android") {
-    message.android = {
-      priority: "high",
-      notification: { sound: "default", channel_id: "lineup_default" },
-    };
+    message.android = { priority: "high", notification: { sound: "default", channel_id: "lineup_default" } };
   } else if (platform === "ios") {
-    message.apns = {
-      headers: { "apns-priority": "10" },
-      payload: {
-        aps: {
-          sound: "default",
-          badge: 1,
-          "content-available": 1,
-        },
-      },
-    };
+    message.apns = { headers: { "apns-priority": "10" }, payload: { aps: { sound: "default", badge: 1, "content-available": 1 } } };
   }
 
   const url = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
-
   try {
+    const h = new Headers();
+    h.set("Authorization", `Bearer ${token}`);
+    h.set("Content-Type", "application/json");
     const resp = await fetch(url, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
+      headers: h,
       body: JSON.stringify({ message }),
     });
-
-    if (resp.ok) {
-      return { success: true };
-    }
-
+    if (resp.ok) return { ok: true };
     const errBody = await resp.text();
-
-    // Token invalid/expired → should be cleaned up
-    if (resp.status === 404 || resp.status === 400) {
-      return {
-        success: false,
-        error: `fcm_${resp.status}: ${errBody.substring(0, 200)}`,
-      };
-    }
-
-    return {
-      success: false,
-      error: `fcm_${resp.status}: ${errBody.substring(0, 200)}`,
-    };
+    // Log full error for first failure
+    console.error(`FCM ${resp.status} for token=${deviceToken.substring(0,20)}...: ${errBody}`);
+    return { ok: false, error: `fcm_${resp.status}: ${errBody.substring(0, 500)}` };
   } catch (e) {
-    return { success: false, error: `fetch_error: ${String(e)}` };
+    return { ok: false, error: `fetch_error: ${String(e)}` };
   }
 }
 
-// ─── Main handler ────────────────────────────────────────────────
+// ─── Main ────────────────────────────────────────────────────────
 
 Deno.serve(async (req) => {
-  const startTime = Date.now();
+  const t0 = Date.now();
 
-  // ── 1. Parse request ────────────────────────────────────────
   let batchSize = 100;
   try {
     const body = await req.json();
-    if (body?.batch_size && typeof body.batch_size === "number") {
-      batchSize = Math.min(body.batch_size, 500);
-    }
-  } catch {
-    // No body or invalid JSON → use defaults
+    if (typeof body?.batch_size === "number") batchSize = Math.min(body.batch_size, 500);
+  } catch { /* use default */ }
+
+  // ── Load credentials ──
+  const email = Deno.env.get("FCM_CLIENT_EMAIL");
+  const pk = Deno.env.get("FCM_PRIVATE_KEY");
+  const proj = Deno.env.get("FCM_PROJECT_ID");
+  if (!email || !pk || !proj) {
+    return new Response(JSON.stringify({ error: "Missing FCM_CLIENT_EMAIL / FCM_PRIVATE_KEY / FCM_PROJECT_ID" }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
 
-  // ── 2. Load Google Service Account ──────────────────────────
-  const saJson = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON");
-  if (!saJson) {
-    return new Response(
-      JSON.stringify({ error: "GOOGLE_SERVICE_ACCOUNT_JSON not configured" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
-  }
-
-  let serviceAccount: {
-    client_email: string;
-    private_key: string;
-    project_id: string;
-  };
-  try {
-    serviceAccount = JSON.parse(saJson);
-  } catch {
-    return new Response(
-      JSON.stringify({ error: "Invalid GOOGLE_SERVICE_ACCOUNT_JSON" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
-  }
-
-  const projectId = serviceAccount.project_id;
-  if (!projectId) {
-    return new Response(
-      JSON.stringify({ error: "project_id missing in service account" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
-  }
-
-  // ── 3. Get Google access token ──────────────────────────────
+  // ── Get OAuth token ──
   let accessToken: string;
   try {
-    accessToken = await getGoogleAccessToken(serviceAccount);
+    accessToken = await getAccessToken(email, pk);
+    console.log(`OAuth OK email=${email} project=${proj} token_len=${accessToken.length}`);
   } catch (e) {
-    return new Response(
-      JSON.stringify({ error: `Auth failed: ${String(e)}` }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+    console.error(`OAuth FAILED: ${String(e)}`);
+    return new Response(JSON.stringify({ error: `OAuth failed: ${String(e)}` }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
 
-  // ── 4. Connect to Supabase (service_role) ───────────────────
+  // ── Sanity check: does this token work with FCM? ──
+  const sanityUrl = `https://fcm.googleapis.com/v1/projects/${proj}/messages:send`;
+  const sanityHeaders = new Headers();
+  sanityHeaders.set("Authorization", `Bearer ${accessToken}`);
+  sanityHeaders.set("Content-Type", "application/json");
+  const sanityResp = await fetch(sanityUrl, {
+    method: "POST",
+    headers: sanityHeaders,
+    body: JSON.stringify({ message: { token: "_sanity_", notification: { title: "x" } } }),
+  });
+  if (sanityResp.status === 401) {
+    const errText = await sanityResp.text();
+    console.error(`FCM SANITY FAILED 401: ${errText.substring(0, 200)}`);
+    return new Response(JSON.stringify({
+      error: "FCM 401 even with fresh token",
+      detail: errText.substring(0, 300),
+      email, project: proj,
+      token_start: accessToken.substring(0, 20),
+    }), { status: 500, headers: { "Content-Type": "application/json" } });
+  }
+  // 400 = expected (invalid device token), means auth works
+  const sanityStatus = sanityResp.status;
+  const sanityBody = await sanityResp.text();
+  console.log(`FCM sanity: ${sanityStatus} (expected 400)`);
+
+  // ── Fetch pending deliveries ──
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-  // Use raw SQL via PostgREST RPC for batch processing
-  const rpcUrl = `${supabaseUrl}/rest/v1/rpc/cs_process_pending_deliveries`;
-  const batchResp = await fetch(rpcUrl, {
+  const batchResp = await fetch(`${supabaseUrl}/rest/v1/rpc/cs_process_pending_deliveries`, {
     method: "POST",
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
-      "Content-Type": "application/json",
-      Prefer: "return=representation",
-    },
+    headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json", Prefer: "return=representation" },
     body: JSON.stringify({ p_batch_size: batchSize }),
   });
-
   if (!batchResp.ok) {
-    const errText = await batchResp.text();
-    return new Response(
-      JSON.stringify({ error: `RPC failed: ${errText}` }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
+    return new Response(JSON.stringify({ error: `RPC failed: ${await batchResp.text()}` }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
-
   const deliveries = await batchResp.json();
-
   if (!Array.isArray(deliveries) || deliveries.length === 0) {
-    return new Response(
-      JSON.stringify({
-        sent: 0,
-        failed: 0,
-        skipped: 0,
-        duration_ms: Date.now() - startTime,
-      }),
-      { headers: { "Content-Type": "application/json" } }
-    );
+    return new Response(JSON.stringify({ sent: 0, failed: 0, skipped: 0, duration_ms: Date.now() - t0 }), { headers: { "Content-Type": "application/json" } });
   }
 
-  // ── 5. Send FCM messages ────────────────────────────────────
-  let sent = 0;
-  let failed = 0;
+  // ── Send ──
+  let sent = 0, failed = 0;
   const errors: string[] = [];
 
-  for (const delivery of deliveries) {
-    const {
-      delivery_id,
-      title,
-      body,
-      payload,
-      device_tokens,
-    } = delivery;
-
-    // Build data payload (all values must be strings for FCM)
+  for (const d of deliveries) {
+    const { delivery_id, title, body, payload, device_tokens } = d;
     const data: Record<string, string> = {};
     if (payload?.team_id) data.team_id = String(payload.team_id);
     if (payload?.match_id) data.match_id = String(payload.match_id);
-    if (delivery.event_type) data.event_type = delivery.event_type;
+    if (d.event_type) data.event_type = d.event_type;
 
-    let allSuccess = true;
-    let lastError = "";
-
-    // Send to each device token for this user
+    let allOk = true, lastErr = "";
     for (const dt of device_tokens || []) {
-      const result = await sendFcmMessage(
-        accessToken,
-        projectId,
-        dt.token,
-        dt.platform,
-        title || "Lineup",
-        body || "",
-        data
-      );
-
-      if (!result.success) {
-        allSuccess = false;
-        lastError = result.error || "unknown";
-        console.error(
-          `FCM send failed: delivery=${delivery_id} ` +
-          `token=${dt.token.substring(0, 12)}… error=${result.error}`
-        );
-      }
+      const r = await sendFcm(accessToken, proj, dt.token, dt.platform, title || "Lineup", body || "", data);
+      if (!r.ok) { allOk = false; lastErr = r.error || "unknown"; }
     }
 
-    // ── 6. Update delivery status ─────────────────────────────
-    const status = allSuccess ? "sent" : "failed";
-    if (allSuccess) sent++;
-    else {
-      failed++;
-      errors.push(`${delivery_id}: ${lastError}`);
-    }
+    const status = allOk ? "sent" : "failed";
+    if (allOk) sent++; else { failed++; errors.push(`${delivery_id}: ${lastErr}`); }
 
-    const markUrl = `${supabaseUrl}/rest/v1/rpc/cs_mark_delivery_result`;
-    await fetch(markUrl, {
+    await fetch(`${supabaseUrl}/rest/v1/rpc/cs_mark_delivery_result`, {
       method: "POST",
-      headers: {
-        apikey: supabaseKey,
-        Authorization: `Bearer ${supabaseKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        p_delivery_id: delivery_id,
-        p_status: status,
-        p_error: allSuccess ? null : lastError.substring(0, 500),
-      }),
+      headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_delivery_id: delivery_id, p_status: status, p_error: allOk ? null : lastErr.substring(0, 500) }),
     });
   }
 
-  // ── 7. Response ─────────────────────────────────────────────
-  const result = {
-    processed: deliveries.length,
-    sent,
-    failed,
-    errors: errors.slice(0, 10), // Limit error details
-    duration_ms: Date.now() - startTime,
-  };
+  // ── Cleanup bad tokens ──
+  let tokensDisabled = 0;
+  if (failed > 0) {
+    try {
+      const cr = await fetch(`${supabaseUrl}/rest/v1/rpc/cs_cleanup_invalid_tokens`, {
+        method: "POST", headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}`, "Content-Type": "application/json" }, body: "{}",
+      });
+      if (cr.ok) tokensDisabled = await cr.json();
+    } catch { /* ignore */ }
+  }
 
-  console.log(`send-push complete: ${JSON.stringify(result)}`);
-
-  return new Response(JSON.stringify(result), {
-    headers: { "Content-Type": "application/json" },
-  });
+  const result = { processed: deliveries.length, sent, failed, tokens_disabled: tokensDisabled, sanity_check: sanityStatus, errors: errors.slice(0, 10), duration_ms: Date.now() - t0 };
+  console.log(`send-push done: ${JSON.stringify(result)}`);
+  return new Response(JSON.stringify(result), { headers: { "Content-Type": "application/json" } });
 });

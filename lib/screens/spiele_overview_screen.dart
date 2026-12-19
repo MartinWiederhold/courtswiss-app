@@ -5,8 +5,11 @@
 // ──────────────────────────────────────────────────────────────────
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../l10n/app_localizations.dart';
+import '../services/data_error.dart';
 import '../services/match_service.dart';
+import '../services/offline_cache.dart';
 import '../services/team_service.dart';
 import '../theme/cs_theme.dart';
 import '../widgets/ui/ui.dart';
@@ -22,6 +25,8 @@ class SpieleOverviewScreen extends StatefulWidget {
 class _SpieleOverviewScreenState extends State<SpieleOverviewScreen> {
   bool _loading = true;
   String? _error;
+  DataErrorKind? _errorKind;
+  DateTime? _cachedAt;
   List<Map<String, dynamic>> _matches = [];
 
   @override
@@ -49,18 +54,38 @@ class _SpieleOverviewScreenState extends State<SpieleOverviewScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _errorKind = null;
     });
     try {
-      final matches = await MatchService.listAllMyMatches();
+      final result = await MatchService.listAllMyMatchesCached();
       if (!mounted) return;
       setState(() {
-        _matches = matches;
+        _matches = result.data;
+        _cachedAt = result.fromCache ? result.cachedAt : null;
         _loading = false;
       });
     } catch (e) {
+      // Fallback-Cache (für Server-Fehler zeigen wir weiter die alten Daten,
+      // aber mit sichtbarem Fehler, statt leer).
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      CacheEntry? cached;
+      if (uid != null) {
+        cached = await OfflineCache.read(uid, 'matches_all');
+      }
       if (!mounted) return;
+      final err = e is DataError
+          ? e
+          : DataError.classify(e, context: 'SpieleOverviewScreen._load');
       setState(() {
-        _error = e.toString();
+        _errorKind = err.kind;
+        _error = err.message;
+        if (cached != null) {
+          _matches = List<Map<String, dynamic>>.from(
+              (cached.data as List? ?? const [])
+                  .whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m)));
+          _cachedAt = cached.savedAt;
+        }
         _loading = false;
       });
     }
@@ -98,6 +123,59 @@ class _SpieleOverviewScreenState extends State<SpieleOverviewScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
 
+    // Nur "harter" Fehler (= kein Cache verfügbar) zeigt die Vollbild-Fehlerseite.
+    final hasHardError = _error != null && _matches.isEmpty;
+
+    Widget content;
+    if (_loading) {
+      content = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        child: Column(
+          children: List.generate(4, (_) => const CsSkeletonCard()),
+        ),
+      );
+    } else if (hasHardError) {
+      final isOffline = _errorKind == DataErrorKind.offline;
+      content = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CsEmptyState(
+              icon: isOffline
+                  ? Icons.cloud_off_rounded
+                  : Icons.error_outline_rounded,
+              title: isOffline ? l.connectionError : l.serverError,
+              subtitle:
+                  isOffline ? l.dataLoadError : l.serverErrorSubtitle,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(l.tryAgain),
+            ),
+          ],
+        ),
+      );
+    } else if (_matches.isEmpty) {
+      content = CsEmptyState(
+        icon: Icons.event_outlined,
+        title: l.noGamesYet,
+        subtitle: l.noGamesSubtitle,
+      );
+    } else {
+      content = ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        itemCount: _matches.length,
+        itemBuilder: (context, i) {
+          return CsAnimatedEntrance.staggered(
+            index: i,
+            child: _buildMatchTile(_matches[i]),
+          );
+        },
+      );
+    }
+
     return CsScaffoldList(
       appBar: CsGlassAppBar(
         title: l.gamesTitle,
@@ -110,50 +188,16 @@ class _SpieleOverviewScreenState extends State<SpieleOverviewScreen> {
           ),
         ],
       ),
-      body: _loading
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              child: Column(
-                children:
-                    List.generate(4, (_) => const CsSkeletonCard()),
-              ),
-            )
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CsEmptyState(
-                        icon: Icons.cloud_off_rounded,
-                        title: l.connectionError,
-                        subtitle: l.dataLoadError,
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: _load,
-                        icon: const Icon(Icons.refresh, size: 18),
-                        label: Text(l.tryAgain),
-                      ),
-                    ],
-                  ),
-                )
-              : _matches.isEmpty
-                  ? CsEmptyState(
-                      icon: Icons.event_outlined,
-                      title: l.noGamesYet,
-                      subtitle: l.noGamesSubtitle,
-                    )
-                  : ListView.builder(
-                      padding:
-                          const EdgeInsets.fromLTRB(16, 12, 16, 100),
-                      itemCount: _matches.length,
-                      itemBuilder: (context, i) {
-                        return CsAnimatedEntrance.staggered(
-                          index: i,
-                          child: _buildMatchTile(_matches[i]),
-                        );
-                      },
-                    ),
+      body: Column(
+        children: [
+          if (_cachedAt != null)
+            CsOfflineBanner(
+              cachedAt: _cachedAt!,
+              labelPrefix: l.offlineBanner,
+            ),
+          Expanded(child: content),
+        ],
+      ),
     );
   }
 

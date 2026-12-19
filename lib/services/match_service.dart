@@ -1,8 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'connectivity_service.dart';
+import 'data_error.dart';
+import 'offline_cache.dart';
+
 class MatchService {
   static final _supabase = Supabase.instance.client;
+
+  static const _cacheKeyAll = 'matches_all';
+  static String _cacheKeyForTeam(String teamId) => 'matches_team_$teamId';
 
   /// Fires whenever a match is created or deleted.
   /// Other screens (e.g. SpieleOverviewScreen) can listen to this to
@@ -29,7 +36,11 @@ class MatchService {
 
     final teamIds =
         (memberships as List).map((m) => m['team_id'] as String).toList();
-    if (teamIds.isEmpty) return [];
+    if (teamIds.isEmpty) {
+      await OfflineCache.write(user.id, _cacheKeyAll, const <Map<String, dynamic>>[]);
+      ConnectivityService.instance.reportOnline();
+      return [];
+    }
 
     // 2. Fetch matches for those teams, joined with team name
     final rows = await _supabase
@@ -39,12 +50,40 @@ class MatchService {
         .order('match_at', ascending: true);
 
     // Flatten the joined team name into each row for easy access
-    return List<Map<String, dynamic>>.from(rows).map((row) {
+    final flat = List<Map<String, dynamic>>.from(rows).map((row) {
       final team = row['cs_teams'];
       final teamName =
           (team is Map<String, dynamic>) ? team['name'] as String? : null;
       return {...row, 'team_name': teamName ?? '–'};
     }).toList();
+
+    await OfflineCache.write(user.id, _cacheKeyAll, flat);
+    ConnectivityService.instance.reportOnline();
+    return flat;
+  }
+
+  /// Offline-fähige Variante von [listAllMyMatches].
+  static Future<LoadResult<List<Map<String, dynamic>>>> listAllMyMatchesCached() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) return LoadResult.fresh(const <Map<String, dynamic>>[]);
+
+    try {
+      final fresh = await listAllMyMatches();
+      return LoadResult.fresh(fresh);
+    } catch (e) {
+      final err = DataError.classify(e, context: 'MatchService.listAllMyMatches');
+      if (err.kind == DataErrorKind.offline) {
+        ConnectivityService.instance.reportOffline();
+        final cached = await OfflineCache.read(user.id, _cacheKeyAll);
+        if (cached != null) {
+          final list = List<Map<String, dynamic>>.from(
+              (cached.data as List? ?? const []).whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m)));
+          return LoadResult.cached(list, cached.savedAt);
+        }
+      }
+      throw err;
+    }
   }
 
   /// Lists all matches for a team, ordered by date ascending.
@@ -54,7 +93,36 @@ class MatchService {
         .select()
         .eq('team_id', teamId)
         .order('match_at', ascending: true);
-    return List<Map<String, dynamic>>.from(rows);
+    final list = List<Map<String, dynamic>>.from(rows);
+    final user = _supabase.auth.currentUser;
+    if (user != null) {
+      await OfflineCache.write(user.id, _cacheKeyForTeam(teamId), list);
+      ConnectivityService.instance.reportOnline();
+    }
+    return list;
+  }
+
+  /// Offline-fähige Variante von [listMatches].
+  static Future<LoadResult<List<Map<String, dynamic>>>> listMatchesCached(
+      String teamId) async {
+    final user = _supabase.auth.currentUser;
+    try {
+      final fresh = await listMatches(teamId);
+      return LoadResult.fresh(fresh);
+    } catch (e) {
+      final err = DataError.classify(e, context: 'MatchService.listMatches');
+      if (err.kind == DataErrorKind.offline && user != null) {
+        ConnectivityService.instance.reportOffline();
+        final cached = await OfflineCache.read(user.id, _cacheKeyForTeam(teamId));
+        if (cached != null) {
+          final list = List<Map<String, dynamic>>.from(
+              (cached.data as List? ?? const []).whereType<Map>()
+                  .map((m) => Map<String, dynamic>.from(m)));
+          return LoadResult.cached(list, cached.savedAt);
+        }
+      }
+      throw err;
+    }
   }
 
   /// Creates a new match. Only team admins (captain/creator) may call this.
@@ -68,6 +136,9 @@ class MatchService {
   }) async {
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) throw Exception('Not authenticated');
+    if (!ConnectivityService.instance.isOnline.value) {
+      throw DataError(DataErrorKind.offline, 'onlineOnly');
+    }
 
     await _supabase.from('cs_matches').insert({
       'team_id': teamId,
@@ -126,9 +197,11 @@ class MatchService {
   }) async {
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) throw Exception('Not authenticated');
+    if (!ConnectivityService.instance.isOnline.value) {
+      throw DataError(DataErrorKind.offline, 'onlineOnly');
+    }
 
-    // ignore: avoid_print
-    print('SET_AVAILABILITY userId=$uid matchId=$matchId status=$status');
+    debugPrint('[MatchService] SET_AVAILABILITY userId=${uid.substring(0, 8)}… matchId=$matchId status=$status');
 
     await _supabase.from('cs_match_availability').upsert({
       'match_id': matchId,

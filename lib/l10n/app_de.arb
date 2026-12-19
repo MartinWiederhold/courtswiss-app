@@ -77,6 +77,10 @@
   "sharedTeams": "Geteilte Teams",
   "connectionError": "Verbindungsproblem",
   "dataLoadError": "Daten konnten nicht geladen werden.",
+  "serverError": "Serverfehler",
+  "serverErrorSubtitle": "Beim Laden ist ein Fehler aufgetreten. Bitte später nochmal versuchen.",
+  "offlineBanner": "Offline – Stand",
+  "onlineOnly": "Nur online möglich",
   "tryAgain": "Nochmal versuchen",
   "season": "Saison {year}",
   "@season": {
@@ -245,6 +249,7 @@
   "chipCaptain": "Captain",
   "chipCaptainPlaying": "Captain (spielend)",
   "chipPlayer": "Spieler",
+  "chipJoined": "Beigetreten",
 
   "changeAvatarTooltip": "Profilbild \u00e4ndern",
   "claimSlotTooltip": "Spieler-Slot zuordnen",
@@ -743,5 +748,48 @@
   "notifDeleted": "Benachrichtigung gel\u00f6scht",
   "allNotifsDeleted": "Alle Benachrichtigungen gel\u00f6scht",
   "notifDeleteError": "Benachrichtigung konnte nicht gel\u00f6scht werden.",
-  "undo": "R\u00fcckg\u00e4ngig"
+  "undo": "R\u00fcckg\u00e4ngig",
+
+  "selfRegTitle": "Team beitreten",
+  "selfRegSubtitle": "Trage deine Daten ein, damit dein Team dich erkennt.",
+  "selfRegButton": "Team beitreten",
+  "selfRegWelcome": "Willkommen im Team, {name}!",
+  "@selfRegWelcome": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "selfRegError": "Registrierung fehlgeschlagen.",
+
+  "editPlayer": "Spieler bearbeiten",
+  "playerUpdated": "Spieler aktualisiert",
+  "playerUpdateError": "Spieler konnte nicht aktualisiert werden.",
+  "removePlayerConfirmTitle": "Spieler entfernen?",
+  "removePlayerConfirmBody": "Möchtest du {name} wirklich aus dem Team entfernen?",
+  "@removePlayerConfirmBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "playerRemoved": "Spieler entfernt",
+  "playerRemoveError": "Spieler konnte nicht entfernt werden.",
+  "removePlayerButton": "Spieler entfernen",
+
+  "editProfile": "Profil bearbeiten",
+  "leaveTeam": "Team verlassen",
+  "leaveTeamConfirmTitle": "Team verlassen?",
+  "leaveTeamConfirmBody": "M\u00f6chtest du das Team wirklich verlassen?",
+  "leftTeam": "Team verlassen",
+  "leaveTeamError": "Team konnte nicht verlassen werden.",
+
+  "biometricLogin": "Mit Face ID / Biometrie anmelden",
+  "biometricLoading": "Authentifizierung...",
+  "biometricReason": "Bitte authentifiziere dich, um dich anzumelden.",
+  "biometricSetupTitle": "Face ID aktivieren?",
+  "biometricSetupBody": "Möchtest du dich beim nächsten Mal mit Face ID / Biometrie anmelden?",
+  "biometricSetupEnable": "Aktivieren",
+  "biometricSetupLater": "Später",
+
+  "iConfirmedEmail": "Ich habe best\u00e4tigt",
+  "emailNotYetConfirmed": "E-Mail wurde noch nicht best\u00e4tigt. Bitte pr\u00fcfe dein Postfach."
 }
